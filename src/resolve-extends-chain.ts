@@ -114,7 +114,10 @@ export const resolveExtendsChain = (
 		[implicitBaseUrlSymbol]: string;
 	};
 
-	const resolveEntry = (entryPath: string): TsconfigJsonResolved => {
+	const resolveEntry = (
+		entryPath: string,
+		isExtendedConfig = false,
+	): TsconfigJsonResolved => {
 		const cached = resolvedCache.get(entryPath);
 		if (cached) {
 			return cached;
@@ -152,7 +155,7 @@ export const resolveExtendsChain = (
 			);
 
 			for (const extendsPath of extendsPathList.toReversed()) {
-				const parentConfig = resolveEntry(extendsPath);
+				const parentConfig = resolveEntry(extendsPath, true);
 				const extendsDirectoryPath = path.dirname(extendsPath);
 
 				// Build fresh rebased parent — never mutate parentConfig
@@ -237,7 +240,8 @@ export const resolveExtendsChain = (
 				let outputPath = compilerOptions[outputField];
 
 				if (outputPath) {
-					if (!Array.isArray(config.exclude)) {
+					// Defaults derive from the effective output paths only at the root.
+					if (!isExtendedConfig && !Array.isArray(config.exclude)) {
 						config.exclude = outputFields
 							.map(field => compilerOptions[field])
 							.filter(Boolean) as string[];
