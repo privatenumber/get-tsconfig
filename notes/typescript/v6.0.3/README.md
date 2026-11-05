@@ -84,8 +84,9 @@ The omitted-`rootDir` effective default changed and is documented in
 UNC root recognition, backslash normalization, relative path combination, config-base derivation,
 literal `files` resolution, and wildcard traversal retain the 5.9.3 behavior
 ([path handling](https://github.com/microsoft/TypeScript/blob/050880ce59e30b356b686bd3144efe24f875ebc8/src/compiler/path.ts#L161-L177),
-[path combination](https://github.com/microsoft/TypeScript/blob/050880ce59e30b356b686bd3144efe24f875ebc8/src/compiler/path.ts#L526-L530),
-[path normalization](https://github.com/microsoft/TypeScript/blob/050880ce59e30b356b686bd3144efe24f875ebc8/src/compiler/path.ts#L579-L640),
+[slash normalization](https://github.com/microsoft/TypeScript/blob/050880ce59e30b356b686bd3144efe24f875ebc8/src/compiler/path.ts#L526-L530),
+[path combination](https://github.com/microsoft/TypeScript/blob/050880ce59e30b356b686bd3144efe24f875ebc8/src/compiler/path.ts#L579-L592),
+[absolute-path normalization](https://github.com/microsoft/TypeScript/blob/050880ce59e30b356b686bd3144efe24f875ebc8/src/compiler/path.ts#L627-L640),
 [config and literal files](https://github.com/microsoft/TypeScript/blob/050880ce59e30b356b686bd3144efe24f875ebc8/src/compiler/commandLineParser.ts#L3075-L3089),
 [directory scan](https://github.com/microsoft/TypeScript/blob/050880ce59e30b356b686bd3144efe24f875ebc8/src/compiler/commandLineParser.ts#L3928-L3971),
 [wildcard traversal](https://github.com/microsoft/TypeScript/blob/050880ce59e30b356b686bd3144efe24f875ebc8/src/compiler/utilities.ts#L9802-L9887)).
