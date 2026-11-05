@@ -8,9 +8,12 @@ Source snapshot: TypeScript 5.9.3 at
 `extends` accepts a string or array. Top-level `null` and `undefined` are rejected
 ([option declaration](https://github.com/microsoft/TypeScript/blob/c63de15a992d37f0d6cec03ac7631872838602cb/src/compiler/commandLineParser.ts#L2307-L2316)).
 
-A string resolves once. Array strings resolve in source order; other values are diagnosed except
-`null` and `undefined`, which are ignored
-([extends parsing](https://github.com/microsoft/TypeScript/blob/c63de15a992d37f0d6cec03ac7631872838602cb/src/compiler/commandLineParser.ts#L3483-L3531)).
+A string resolves once. Array strings resolve in source order; every other element, including
+`null`, is passed to the string option's converter, which reports TS5024
+([extends parsing](https://github.com/microsoft/TypeScript/blob/c63de15a992d37f0d6cec03ac7631872838602cb/src/compiler/commandLineParser.ts#L3483-L3531),
+[TS5024](https://github.com/microsoft/TypeScript/blob/c63de15a992d37f0d6cec03ac7631872838602cb/src/compiler/commandLineParser.ts#L3775-L3798)).
+Observed 2026-11-05 with `{"extends":[null,"./base.json"]}`: 5.9.3 and 6.0.3 `--showConfig` report
+`TS5024: Compiler option 'extends' requires a value of type string.`
 An empty string receives a dedicated diagnostic rather than the generic missing-file diagnostic
 ([path resolution](https://github.com/microsoft/TypeScript/blob/c63de15a992d37f0d6cec03ac7631872838602cb/src/compiler/commandLineParser.ts#L3632-L3644)).
 
