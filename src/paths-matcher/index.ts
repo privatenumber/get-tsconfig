@@ -1,19 +1,22 @@
 import path from 'node:path';
-import slash from 'slash';
 import type { TsConfigResult, PathsMatcher } from '../types.js';
-import { isRelativePathPattern } from '../utils/is-relative-path-pattern.js';
 import { implicitBaseUrlSymbol } from '../utils/constants.js';
 import {
 	assertStarCount,
 	parsePattern,
 	isPatternMatch,
 } from './utils.js';
+import {
+	isRootedDiskPath,
+	pathIsAbsolute,
+	pathIsRelative,
+	resolvePath,
+} from './typescript-path.js';
 import type { StarPattern, PathEntry } from './types.js';
 
 const parsePaths = (
 	paths: Partial<Record<string, string[]>>,
 	baseUrl: string | undefined,
-	absoluteBaseUrl: string,
 ) => Object.entries(paths).map(([pattern, substitutions]) => {
 	assertStarCount(pattern, `Pattern '${pattern}' can have at most one '*' character.`);
 
@@ -25,18 +28,26 @@ const parsePaths = (
 				`Substitution '${substitution}' in pattern '${pattern}' can have at most one '*' character.`,
 			);
 
-			if (!baseUrl && !isRelativePathPattern.test(substitution) && !path.isAbsolute(substitution)) {
+			// TypeScript reports TS5090 for the same condition
+			// https://github.com/microsoft/TypeScript/blob/c63de15a992d37f0d6cec03ac7631872838602cb/src/compiler/program.ts#L4193-L4194
+			if (baseUrl === undefined && !pathIsRelative(substitution) && !pathIsAbsolute(substitution)) {
 				throw new Error('Non-relative paths are not allowed when \'baseUrl\' is not set. Did you forget a leading \'./\'?');
 			}
 
-			return path.resolve(absoluteBaseUrl, substitution);
+			return substitution;
 		}),
 	} as PathEntry<string | StarPattern>;
 });
 
 /**
+ * Returns every candidate TypeScript 5.9 would try for a specifier, in order, following
+ * `tryLoadModuleUsingOptionalResolutionSettings`: `paths` first, then `baseUrl` for
+ * non-relative specifiers. Each candidate is `normalizePath(combinePaths(base, path))`.
+ * TypeScript stops at the first candidate that resolves; this returns all of them.
+ *
  * Reference:
- * https://github.com/microsoft/TypeScript/blob/3ccbe804f850f40d228d3c875be952d94d39aa1d/src/compiler/moduleNameResolver.ts#L2465
+ * https://github.com/microsoft/TypeScript/blob/c63de15a992d37f0d6cec03ac7631872838602cb/src/compiler/moduleNameResolver.ts#L1550-L1663
+ * https://github.com/microsoft/TypeScript/blob/c63de15a992d37f0d6cec03ac7631872838602cb/src/compiler/moduleNameResolver.ts#L3159-L3185
  */
 export const createPathsMatcher = (
 	tsconfig: TsConfigResult,
@@ -46,8 +57,9 @@ export const createPathsMatcher = (
 		return null;
 	}
 
+	// An empty baseUrl is set: TypeScript resolves it to the config's directory
 	const { baseUrl, paths } = compilerOptions;
-	if (!baseUrl && !paths) {
+	if (baseUrl === undefined && !paths) {
 		return null;
 	}
 
@@ -56,38 +68,43 @@ export const createPathsMatcher = (
 		&& (compilerOptions[implicitBaseUrlSymbol] as string)
 	);
 
-	const resolvedBaseUrl = path.resolve(
-		path.dirname(tsconfig.path),
+	// TypeScript resolves file-path options the same way, which keeps a URL baseUrl intact.
+	// The base is absolute, so every candidate is a rooted path
+	const resolvedBaseUrl = resolvePath(
+		path.resolve(path.dirname(tsconfig.path)),
 		baseUrl || implicitBaseUrl || '.',
 	);
 
 	const pathEntries = (
 		paths
-			? parsePaths(paths, baseUrl, resolvedBaseUrl)
+			? parsePaths(paths, baseUrl)
 			: []
 	);
 
-	// Split once so each call does a map lookup instead of a scan
-	const exactPathEntries = new Map<string, PathEntry<string>>();
+	const toCandidate = (filePath: string) => resolvePath(resolvedBaseUrl, filePath);
+
+	const exactPaths = new Map<string, string[]>();
 	const patternPathEntries: PathEntry<StarPattern>[] = [];
-	for (const pathEntry of pathEntries) {
-		if (typeof pathEntry.pattern === 'string') {
-			if (!exactPathEntries.has(pathEntry.pattern)) {
-				exactPathEntries.set(pathEntry.pattern, pathEntry as PathEntry<string>);
-			}
+	for (const { pattern, substitutions } of pathEntries) {
+		if (typeof pattern === 'string') {
+			exactPaths.set(pattern, substitutions.map(toCandidate));
 		} else {
-			patternPathEntries.push(pathEntry as PathEntry<StarPattern>);
+			patternPathEntries.push({
+				pattern,
+				substitutions,
+			});
 		}
 	}
 
 	return (specifier: string) => {
-		if (isRelativePathPattern.test(specifier)) {
+		// Relative specifiers skip both paths and baseUrl
+		if (pathIsRelative(specifier)) {
 			return [];
 		}
 
-		const exactPathEntry = exactPathEntries.get(specifier);
-		if (exactPathEntry) {
-			return exactPathEntry.substitutions.map(slash);
+		const exactPath = exactPaths.get(specifier);
+		if (exactPath) {
+			return exactPath.slice();
 		}
 
 		let matchedValue: PathEntry<StarPattern> | undefined;
@@ -104,26 +121,24 @@ export const createPathsMatcher = (
 		}
 
 		if (!matchedValue) {
-			/**
-			 * TypeScript falls back to baseUrl when no paths pattern matches.
-			 * These are separate resolution steps, not a fallback chain within paths.
-			 *
-			 * Reference: https://github.com/microsoft/TypeScript/blob/main/src/compiler/moduleNameResolver.ts#L1550-L1556
-			 */
+			// TypeScript treats rooted disk paths as relative, so they skip baseUrl
 			return (
-				baseUrl
-					? [slash(path.join(resolvedBaseUrl, specifier))]
+				baseUrl !== undefined && !isRootedDiskPath(specifier)
+					? [toCandidate(specifier)]
 					: []
 			);
 		}
 
-		const matchedPath = specifier.slice(
+		const matchedStar = specifier.slice(
 			matchedValue.pattern.prefix.length,
 			specifier.length - matchedValue.pattern.suffix.length,
 		);
 
+		// An empty capture leaves the substitution as is, `*` included
 		return matchedValue.substitutions.map(
-			substitution => slash(substitution.replace('*', matchedPath)),
+			substitution => toCandidate(
+				matchedStar ? substitution.replace('*', matchedStar) : substitution,
+			),
 		);
 	};
 };
