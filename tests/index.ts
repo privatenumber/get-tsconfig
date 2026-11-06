@@ -6,6 +6,7 @@ describe('get-tsconfig', () => {
 	import('./unit/resolve-extends-chain.ts');
 	import('./unit/paths-matcher.ts');
 	import('./unit/files-matcher.ts');
+	import('./unit/typescript-path.ts');
 	import('./unit/version-defaults/v4.ts');
 	import('./unit/version-defaults/v5.ts');
 	import('./unit/version-defaults/v6.ts');

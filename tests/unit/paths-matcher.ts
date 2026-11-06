@@ -330,13 +330,14 @@ describe('resolvePathAlias', () => {
 			]);
 		});
 
+		// TypeScript substitutes only a non-empty capture, so the `*` stays
 		test('specifier matching prefix and suffix exactly with empty capture', () => {
 			const tsconfig = makeTsconfig({
 				baseUrl: '.',
 				paths: { 'prefix*suffix': ['./out/*'] },
 			});
 			expect(resolvePathAlias(tsconfig, 'prefixsuffix')).toStrictEqual([
-				`${projectDir}/out/`,
+				`${projectDir}/out/*`,
 			]);
 		});
 
