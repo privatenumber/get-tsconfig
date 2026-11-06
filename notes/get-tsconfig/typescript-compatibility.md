@@ -3,6 +3,14 @@
 Verified 2026-11-05 against `typescript@5.9.3`, `typescript@6.0.3`, and `typescript@7.0.2`, at
 get-tsconfig commit `ae9c0c6d5c51f8a5a44ae4042a3e4771c28ceda8`.
 
+`createPathsMatcher` changed after that commit, so its entries below describe the current code. It
+now builds every candidate with a port of TypeScript 5.9.3's `combinePaths` and `normalizePath`
+([`typescript-path.ts`](../../src/paths-matcher/typescript-path.ts)), and a test compares its
+candidates with the ones `tsc` tries for overlapping patterns, empty captures, rooted and
+backslash specifiers, and URLs
+([`create-paths-matcher.ts`](../../tests/specs/create-paths-matcher.ts)).
+The test-suite counts below are from the audited commit.
+
 ## get-tsconfig follows TypeScript 5.9
 
 The test suite compares get-tsconfig with the `tsc` installed as a devDependency,
@@ -121,33 +129,41 @@ also exists against 5.9.3. "Not compared" means the entry was checked only again
 
 ### `createPathsMatcher`
 
-- **`baseUrl` is still used.**
-  [`paths-matcher/index.ts:59-66,100-110`](../../src/paths-matcher/index.ts#L59-L66) resolves bare
-  specifiers against `baseUrl`. 7.0.2 removed `baseUrl` (TS5102) and does not try that candidate.
-  Matches 5.9.3. See [`paths` and `baseUrl`](../typescript/v7.0.2/paths-and-baseurl.md).
-- **Bare targets.** [`paths-matcher/index.ts:28-29`](../../src/paths-matcher/index.ts#L28-L29)
-  accepts a bare target when `baseUrl` is set. 7.0.2 reports TS5090 either way, though it can still
-  resolve them. On macOS, the same check rejects `C:/tmp/file`, which TypeScript treats as absolute.
-  Not compared.
-- **Exact keys keep `*`.**
-  [`paths-matcher/index.ts:77-80`](../../src/paths-matcher/index.ts#L77-L80) returns `/tmp/x/b/*`
-  for `x: ["./b/*"]`, while 7.0.2 substitutes an empty capture and resolves `./b/`. 5.9.3 kept the
-  `*`, so this matches 5.9.3.
-- **Overlapping prefix and suffix.**
-  [`paths-matcher/utils.ts:27-33`](../../src/paths-matcher/utils.ts#L27-L33) lets `ab*bc` match
-  `abc`. Both 7.0.2
-  ([`pattern.go`](https://github.com/microsoft/typescript-go/blob/2bd066d87f5bafd315be9f40889d0a60b9e58e0b/internal/core/pattern.go#L22-L29))
-  and 5.9.3
-  ([`isPatternMatch`](https://github.com/microsoft/TypeScript/blob/c63de15a992d37f0d6cec03ac7631872838602cb/src/compiler/core.ts#L2445-L2449))
-  require `candidate.length >= prefix.length + suffix.length`. **This is a bug against every audited
-  release.**
-- **Backslash-relative specifiers.**
-  [`paths-matcher/index.ts:70-73`](../../src/paths-matcher/index.ts#L70-L73) applies `paths` to
-  `.\x`, which TypeScript treats as relative. Not compared.
+The matcher returns every candidate TypeScript 5.9.3 would try, in order; TypeScript stops at the
+first one that resolves. Two differences remain against 5.9.3, and the rest are from 7.0.2.
+
+Against 5.9.3:
+
+- **A URL `baseUrl` is rewritten.** `parseTsconfig` resolves `baseUrl` with Node's `path` and
+  stores it relative to the config ([`parse-tsconfig/index.ts:238-249`](../../src/parse-tsconfig/index.ts#L238-L249)),
+  so `file:///store/src` becomes a directory under the config. 5.9.3 keeps the URL and tries
+  `file:///store/src/a` for `@/a` with `@/*: ["./*"]`.
 - **Invalid targets.**
   [`parse-tsconfig/index.ts:610-615`](../../src/parse-tsconfig/index.ts#L610-L615) throws on
-  non-string targets that 7.0.2 drops, and `x: []` is accepted where TypeScript reports TS5066. Not
-  compared.
+  non-string targets, and `x: []` is accepted where 5.9.3 and 7.0.2 report TS5066 (`Substitutions
+  for pattern 'x' shouldn't be an empty array`). 7.0.2 drops non-string targets; 5.9.3 was not
+  compared for them.
+
+Against 7.0.2:
+
+- **`baseUrl` is still used.** Bare specifiers that match no pattern fall back to `baseUrl`
+  ([`paths-matcher/index.ts:120`](../../src/paths-matcher/index.ts#L120)). 7.0.2 removed `baseUrl`
+  (TS5102) and does not try that candidate. See
+  [`paths` and `baseUrl`](../typescript/v7.0.2/paths-and-baseurl.md).
+- **Bare targets.** A bare target is accepted when `baseUrl` is set
+  ([`paths-matcher/index.ts:34`](../../src/paths-matcher/index.ts#L34)), as in 5.9.3. 7.0.2 reports
+  TS5090 either way, though it can still resolve them.
+- **An empty capture leaves `*` in the target.** For an exact key such as `x: ["./b/*"]`, or a
+  wildcard key whose capture is empty, the target is used unchanged, so `*` stays where it is: the
+  candidate is `/tmp/x/b/*`, and `./src/*/` gives `/tmp/x/src/*/`
+  ([`paths-matcher/index.ts`](../../src/paths-matcher/index.ts), as in
+  [5.9.3](https://github.com/microsoft/TypeScript/blob/c63de15a992d37f0d6cec03ac7631872838602cb/src/compiler/moduleNameResolver.ts#L3168)).
+  7.0.2 substitutes the empty capture instead.
+- **`$` patterns in the capture.** The capture is passed to `String.prototype.replace`, as in
+  5.9.3, so `$&` inserts the matched `*`: `p$&` against `p*: ["./s/*"]` gives `/tmp/x/s/*`. 7.0.2
+  uses Go's literal `strings.Replace`
+  ([`resolver.go`](https://github.com/microsoft/typescript-go/blob/2bd066d87f5bafd315be9f40889d0a60b9e58e0b/internal/module/resolver.go#L1270-L1278))
+  and tries `./s/$&`.
 
 ## Evidence gaps
 

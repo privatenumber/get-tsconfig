@@ -2,7 +2,7 @@ import { testSuite, expect } from 'manten';
 import { createFixture } from 'fs-fixture';
 import type { ExecaError } from 'execa';
 import { createTsconfigJson } from '../utils/fixture-helpers.js';
-import { getTscResolution } from '../utils/typescript-helpers.js';
+import { getTscResolution, getTscPathsCandidates } from '../utils/typescript-helpers.js';
 import { getTsconfig, createPathsMatcher } from '#get-tsconfig';
 
 /**
@@ -360,6 +360,141 @@ export default testSuite('paths', ({ describe, test }) => {
 		expect(matcher('specifier-suffix')).toStrictEqual([
 			resolvedAttempts[0].filePath.slice(0, -3),
 		]);
+	});
+
+	/**
+	 * Each candidate must equal one TypeScript tries. TypeScript builds every candidate as
+	 * `normalizePath(combinePaths(base, path))`, which these cases exercise: overlapping
+	 * prefix and suffix, empty captures, rooted and backslash specifiers, and URLs
+	 */
+	describe('matches TypeScript candidates', ({ test }) => {
+		const cases: {
+			name: string;
+			compilerOptions: Record<string, unknown>;
+			specifiers: string[];
+			files?: Record<string, string>;
+		}[] = [
+			{
+				name: 'prefix and suffix cannot overlap',
+				compilerOptions: { paths: { 'ab*bc': ['./x/*'] } },
+				specifiers: ['abc', 'abbc', 'abXbc'],
+			},
+			{
+				name: 'captured text is normalized after substitution',
+				compilerOptions: { paths: { '*': ['./src/*'] } },
+				specifiers: ['a/../b', 'a/./b', String.raw`a\b`, 'a//b', String.raw`.\x`, '../../x', '/abc', 'c:/abc'],
+			},
+			{
+				name: 'trailing separators are kept',
+				compilerOptions: { paths: { '@/*': ['./src/*/'] } },
+				specifiers: ['@/a', '@/a/', '@/'],
+			},
+			{
+				name: 'exact keys keep the star and normalize the target',
+				compilerOptions: {
+					paths: {
+						x: ['./b/*'],
+						y: ['./c/./d/../e'],
+					},
+				},
+				specifiers: ['x', 'y'],
+			},
+			{
+				name: 'absolute and URL targets replace the base',
+				compilerOptions: {
+					paths: {
+						'u/*': ['file:///C:/../*'],
+						'v/*': ['http://host/a/../*'],
+						'd/*': ['C:/tmp/*'],
+						'w/*': [String.raw`C:\tmp\*`],
+					},
+				},
+				specifiers: ['u/a', 'v/b', 'd/a', 'w/a'],
+			},
+			{
+				name: 'captured text is a String#replace replacement',
+				compilerOptions: { paths: { 'p*': ['./s/*'] } },
+				specifiers: ['p$&', 'p$1x', 'p$\''],
+			},
+			{
+				name: 'baseUrl fallback',
+				compilerOptions: {
+					baseUrl: '.',
+					paths: { 'zz/*': ['./*'] },
+				},
+				specifiers: [
+					'abc',
+					'a/../b',
+					'node:fs',
+					'/abc',
+					'c:/abc',
+					'C:',
+					'//server/share/x',
+					String.raw`\\server\share\x`,
+					'x://host/path',
+					'file:///abc',
+					'file:///dir/../abc',
+					'file:///C:/../a',
+					'file://localhost/c%3A/x/../y',
+					'http://host',
+					'http://host///',
+					'http://host/../a/',
+					String.raw`http://host/a\..\b`,
+				],
+			},
+			{
+				name: 'an empty baseUrl is the config directory',
+				compilerOptions: {
+					baseUrl: '',
+					paths: {
+						x: ['folder/file'],
+					},
+				},
+				specifiers: ['x', 'y'],
+			},
+			{
+				name: 'targets with an extension are probed as files',
+				compilerOptions: {
+					paths: {
+						x: ['./a.ts'],
+						y: ['./missing.ts'],
+					},
+				},
+				specifiers: ['x', 'y'],
+				files: {
+					'a.ts': '',
+				},
+			},
+			{
+				name: 'baseUrl fallback from a subdirectory',
+				compilerOptions: { baseUrl: './lib' },
+				specifiers: ['a', 'a/../../b', 'a/'],
+			},
+		];
+
+		for (const {
+			name, compilerOptions, specifiers, files,
+		} of cases) {
+			test(name, async () => {
+				await using fixture = await createFixture({
+					...files,
+					'tsconfig.json': createTsconfigJson({
+						compilerOptions: {
+							...compilerOptions,
+							moduleResolution: 'node10',
+							noLib: true,
+						},
+					}),
+				});
+
+				const tsconfig = getTsconfig(fixture.path);
+				expect(tsconfig).not.toBeNull();
+
+				const matcher = createPathsMatcher(tsconfig!)!;
+				const tscCandidates = await getTscPathsCandidates(specifiers, fixture.path);
+				expect(specifiers.map(specifier => matcher(specifier))).toStrictEqual(tscCandidates);
+			});
+		}
 	});
 
 	test('doesnt match current directory', async () => {
