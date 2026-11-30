@@ -14,6 +14,11 @@ const filesProperties = [
 	'exclude',
 ] as const;
 
+const watchOptionsPathsProperties = [
+	'excludeDirectories',
+	'excludeFiles',
+] as const;
+
 /**
  * Resolves a path from extended config to canonical form relative to parent config.
  * TypeScript normalizes these paths: nested/../. → .
@@ -285,16 +290,15 @@ const _parseTsconfig = (
 	if (config.watchOptions) {
 		const { watchOptions } = config;
 
-		if (watchOptions.excludeDirectories) {
-			watchOptions.excludeDirectories = watchOptions.excludeDirectories.map(
-				excludePath => slash(path.resolve(directoryPath, excludePath)),
-			);
-		}
-
-		if (watchOptions.excludeFiles) {
-			watchOptions.excludeFiles = watchOptions.excludeFiles.map(
-				excludePath => slash(path.resolve(directoryPath, excludePath)),
-			);
+		for (const property of watchOptionsPathsProperties) {
+			const value = watchOptions[property];
+			if (value) {
+				watchOptions[property] = value.map(excludePath => (
+					excludePath.startsWith(configDirPlaceholder)
+						? excludePath
+						: slash(path.resolve(directoryPath, excludePath))
+				));
+			}
 		}
 
 		if (watchOptions.watchFile) {
@@ -625,6 +629,18 @@ export const parseTsconfig = (
 			config[property] = value.map(
 				filePath => interpolateConfigDir(filePath, configDir) ?? filePath,
 			);
+		}
+	}
+
+	const { watchOptions } = config;
+	if (watchOptions) {
+		for (const property of watchOptionsPathsProperties) {
+			const value = watchOptions[property];
+			if (value) {
+				watchOptions[property] = value.map(
+					excludePath => interpolateConfigDir(excludePath, configDir) ?? excludePath,
+				);
+			}
 		}
 	}
 
