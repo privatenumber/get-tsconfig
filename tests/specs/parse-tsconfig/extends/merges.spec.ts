@@ -1,9 +1,9 @@
 import { writeFile } from 'node:fs/promises';
 import { testSuite, expect } from 'manten';
 import { createFixture } from 'fs-fixture';
-import { parseTsconfig } from '#get-tsconfig';
 import { createTsconfigJson } from '../../../utils/fixture-helpers.js';
 import { getTscTsconfig } from '../../../utils/typescript-helpers.js';
+import { parseTsconfig } from '#get-tsconfig';
 
 export default testSuite('merges', ({ describe, test }) => {
 	for (const property of ['rootDirs', 'typeRoots'] as const) {
