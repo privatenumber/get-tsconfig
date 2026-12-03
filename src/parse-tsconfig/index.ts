@@ -17,7 +17,7 @@ const filesProperties = [
 /**
  * Resolves a path from extended config to canonical form relative to parent config.
  * TypeScript normalizes these paths: nested/../. → .
- * Used for: baseUrl, outDir, rootDir, declarationDir
+ * Used for: baseUrl, outDir, rootDir, declarationDir, outFile, tsBuildInfoFile
  */
 const resolveAndRelativize = (
 	fromDirectoryPath: string,
@@ -110,6 +110,24 @@ const resolveExtends = (
 				fromDirectoryPath,
 				extendsDirectoryPath,
 				rootDir,
+			);
+		}
+
+		const { outFile } = compilerOptions;
+		if (outFile && !outFile.startsWith(configDirPlaceholder)) {
+			compilerOptions.outFile = resolveAndRelativize(
+				fromDirectoryPath,
+				extendsDirectoryPath,
+				outFile,
+			);
+		}
+
+		const { tsBuildInfoFile } = compilerOptions;
+		if (tsBuildInfoFile && !tsBuildInfoFile.startsWith(configDirPlaceholder)) {
+			compilerOptions.tsBuildInfoFile = resolveAndRelativize(
+				fromDirectoryPath,
+				extendsDirectoryPath,
+				tsBuildInfoFile,
 			);
 		}
 
@@ -238,6 +256,8 @@ const _parseTsconfig = (
 		const normalizedPaths = [
 			'baseUrl',
 			'rootDir',
+			'outFile',
+			'tsBuildInfoFile',
 		] as const;
 
 		for (const property of normalizedPaths) {
