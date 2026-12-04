@@ -45,6 +45,7 @@
 		"lint": "lintroll --cache --node --ignore-pattern tests/fixtures . --allow-abbreviation=dir",
 		"build": "pkgroll --minify --target node12.20",
 		"test": "tsx tests",
+		"bench": "pnpm build && tsx --expose-gc bench/index.ts",
 		"dev": "tsx watch --conditions=development tests",
 		"type-check": "tsc --noEmit",
 		"prepack": "pnpm build && clean-pkg-json"
@@ -62,6 +63,7 @@
 		"jsonc-parser": "^3.3.1",
 		"lintroll": "^1.20.1",
 		"manten": "^1.6.0",
+		"mitata": "^1.0.34",
 		"pkgroll": "^2.6.1",
 		"slash": "^5.1.0",
 		"tsx": "^4.20.6",
