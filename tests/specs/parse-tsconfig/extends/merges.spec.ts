@@ -656,6 +656,28 @@ export default testSuite('merges', ({ describe, test }) => {
 		});
 	});
 
+	for (const property of ['outFile', 'tsBuildInfoFile'] as const) {
+		test(`${property} gets inherited with relative path`, async () => {
+			await using fixture = await createFixture({
+				'a/dep.json': createTsconfigJson({
+					compilerOptions: {
+						[property]: './out/file',
+					},
+				}),
+				'tsconfig.json': createTsconfigJson({
+					extends: './a/dep.json',
+				}),
+				'file.ts': '',
+			});
+
+			const expectedTsconfig = await getTscTsconfig(fixture.path);
+			delete expectedTsconfig.files;
+
+			const tsconfig = parseTsconfig(fixture.getPath('tsconfig.json'));
+			expect(tsconfig).toStrictEqual(expectedTsconfig);
+		});
+	}
+
 	test('nested extends', async () => {
 		await using fixture = await createFixture({
 			'file.ts': '',
