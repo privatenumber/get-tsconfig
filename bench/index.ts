@@ -2,7 +2,7 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 // eslint-disable-next-line import-x/no-extraneous-dependencies -- dev-only file
 import { bench, run, summary } from 'mitata';
-import { createWorkloads, fixture, type Library } from './workloads.js';
+import { createWorkloads, type Library } from './workloads.js';
 import * as current from '#get-tsconfig';
 
 // Other builds to compare with, such as another checkout's dist/index.mjs
@@ -21,5 +21,4 @@ for (const workload of Object.keys(workloads[0][1])) {
 	});
 }
 
-await run();
-await fixture.rm();
+await run({ throw: true });

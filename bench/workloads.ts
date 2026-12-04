@@ -1,3 +1,4 @@
+import fs from 'node:fs';
 import path from 'node:path';
 // eslint-disable-next-line import-x/no-extraneous-dependencies -- dev-only file
 import { createFixture } from 'fs-fixture';
@@ -18,7 +19,7 @@ const pathOptions = {
 	typeRoots: ['./types', './node_modules/@types'],
 };
 
-export const fixture = await createFixture({
+const fixture = await createFixture({
 	'tsconfig.json': JSON.stringify({
 		compilerOptions: { strict: true },
 		include: ['src'],
@@ -35,11 +36,12 @@ export const fixture = await createFixture({
 		watchOptions: { excludeDirectories: ['${configDir}/dist', 'node_modules'] },
 	}),
 });
+process.on('exit', () => fs.rmSync(fixture.path, { recursive: true }));
 
 const inProject = (filePath: string) => path.join(fixture.path, filePath);
 
 const sourcePaths = range(1000).map(index => inProject(`src/directory-${index % 50}/Module${index}.ts`));
-const excludedPaths = range(1000).map(index => inProject(`dist/directory-${index % 50}/Module${index}.ts`));
+const excludedPaths = range(1000).map(index => inProject(`src/generated/directory-${index % 50}/Module${index}.ts`));
 const literalFiles = range(1000).map(index => `src/directory-${index % 50}/Module${index}.ts`);
 
 const pathAliases = Object.fromEntries([
@@ -72,7 +74,7 @@ export const createWorkloads = (library: Library): Record<string, () => unknown>
 
 	const includeMatcher = createMatcher({
 		include: ['src', 'tests/**/*.ts'],
-		exclude: ['dist', 'coverage'],
+		exclude: ['src/generated', 'coverage'],
 	});
 	const literalMatcher = createMatcher({ files: literalFiles });
 	const pathsMatcher = createPathsMatcher({
@@ -96,13 +98,13 @@ export const createWorkloads = (library: Library): Record<string, () => unknown>
 		'createFilesMatcher: 1,000 literal files': () => createMatcher({ files: literalFiles }),
 		'createFilesMatcher: include and exclude': () => createMatcher({
 			include: ['src', 'tests/**/*.ts'],
-			exclude: ['dist', 'coverage'],
+			exclude: ['src/generated', 'coverage'],
 		}),
 		'files matcher: 1,000 included paths': () => count(sourcePaths, includeMatcher),
 		'files matcher: 1,000 excluded paths': () => count(excludedPaths, includeMatcher),
 		'files matcher: 1,000 paths against 1,000 literal files': () => count(sourcePaths, literalMatcher),
-		'paths matcher: 100 exact aliases': () => resolveAll(exactSpecifiers),
-		'paths matcher: 100 wildcard aliases': () => resolveAll(wildcardSpecifiers),
-		'paths matcher: 100 unmatched specifiers': () => resolveAll(unmatchedSpecifiers),
+		'paths matcher: 100 exact lookups': () => resolveAll(exactSpecifiers),
+		'paths matcher: 100 wildcard lookups': () => resolveAll(wildcardSpecifiers),
+		'paths matcher: 100 unmatched lookups': () => resolveAll(unmatchedSpecifiers),
 	};
 };
