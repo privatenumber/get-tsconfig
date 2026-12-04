@@ -11,6 +11,7 @@ await describe('get-tsconfig', ({ runTestSuite }) => {
 	runTestSuite(import('./specs/create-paths-matcher.js'));
 	runTestSuite(import('./specs/typescript-path.js'));
 	runTestSuite(import('./specs/create-files-matcher.js'));
+	runTestSuite(import('./specs/typescript-parity.js'));
 });
 
 /**

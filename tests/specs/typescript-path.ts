@@ -5,7 +5,7 @@ import {
 	pathIsAbsolute,
 	pathIsRelative,
 	resolvePath,
-} from '../../src/paths-matcher/typescript-path.js';
+} from '../../src/utils/typescript-path.js';
 
 // Internal TypeScript functions that the port reproduces. They exist at runtime but are not typed
 const typescript = ts as unknown as {

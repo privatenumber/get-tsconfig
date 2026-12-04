@@ -5,11 +5,14 @@ get-tsconfig commit `ae9c0c6d5c51f8a5a44ae4042a3e4771c28ceda8`.
 
 `createPathsMatcher` changed after that commit, so its entries below describe the current code. It
 now builds every candidate with a port of TypeScript 5.9.3's `combinePaths` and `normalizePath`
-([`typescript-path.ts`](../../src/paths-matcher/typescript-path.ts)), and a test compares its
+([`typescript-path.ts`](../../src/utils/typescript-path.ts)), and a test compares its
 candidates with the ones `tsc` tries for overlapping patterns, empty captures, rooted and
 backslash specifiers, and URLs
 ([`create-paths-matcher.ts`](../../tests/specs/create-paths-matcher.ts)).
 The test-suite counts below are from the audited commit.
+
+Path handling and `createFilesMatcher` also changed after that commit. Their entries below were
+updated on 2026-12-04 against `typescript@5.9.3`.
 
 ## get-tsconfig follows TypeScript 5.9
 
@@ -23,6 +26,48 @@ in [`normalizeCompilerOptions`](../../src/parse-tsconfig/index.ts#L341-L346).
 TypeScript 6.0 changed many defaults, and TypeScript 7.0 removed options and changed resolution.
 Whether get-tsconfig should follow a newer release is an open project decision. This note records
 how far each release is from the current behavior, so that decision can be made with evidence.
+
+## How differences are caught
+
+[`typescript-parity.ts`](../../tests/specs/typescript-parity.ts) generates configs, parses each one
+with get-tsconfig and with TypeScript's API in the same process, and requires the same meaning:
+
+- **Path options:** the file-path options TypeScript declares, except command-line and diagnostics
+  options such as `generateTrace`, in every path form (relative,
+  trailing slash, absolute, `${configDir}`), declared locally or inherited. The option list comes
+  from TypeScript's own declarations, so an option added by an upgrade is tested without a change
+  here.
+- **File selection:** each `files`, `include`, `exclude`, and `outDir` spec, compared by which files
+  of a source tree are selected.
+
+`knownDifferences` in that file lists the accepted mismatches. A new mismatch fails the test, and so
+does an entry that no longer differs. Record a difference there rather than only in this note: the
+inherited `outFile`, literal `files` case, and `src/**` differences were listed here as "Not
+compared" and were later reported as bugs by users.
+
+The test compares resolved paths, so it does not see spelling differences such as a trailing slash.
+Tests that compare with `tsc --showConfig` cover those. It also does not cover `paths`, which
+[`create-paths-matcher.ts`](../../tests/specs/create-paths-matcher.ts) compares with the candidates
+`tsc` tries, or the language service.
+
+### Rules behind the fixed differences
+
+- **Absolute paths are never prefixed.** An absolute option value or file spec keeps its location,
+  whether local or inherited. Prepending `./` to one silently points it inside the project.
+  Absolute file specs are still normalized: `..` is resolved and backslashes become slashes.
+  On POSIX, a path that relies on backslashes as separators, such as `\project\src`, can still
+  differ from TypeScript.
+- **A trailing slash is not part of a file spec.** TypeScript splits a spec into normalized
+  components before it builds the pattern, so `dist/` is `dist`
+  ([`getSubPatternFromSpec`](https://github.com/microsoft/TypeScript/blob/c63de15a992d37f0d6cec03ac7631872838602cb/src/compiler/utilities.ts#L9631-L9647)).
+- **An include that ends in `**` selects nothing**, as `src/**` does
+  ([same function](https://github.com/microsoft/TypeScript/blob/c63de15a992d37f0d6cec03ac7631872838602cb/src/compiler/utilities.ts#L9641-L9643)).
+- **`${configDir}` is substituted last, then normalized.** This includes
+  `watchOptions.excludeDirectories` and `excludeFiles`, so they must not be resolved earlier
+  ([substitution](https://github.com/microsoft/TypeScript/blob/c63de15a992d37f0d6cec03ac7631872838602cb/src/compiler/commandLineParser.ts#L3270-L3272)).
+- **Case-insensitive comparison is not `toLowerCase()`.** TypeScript leaves `\u0130` (dotted capital
+  I) unchanged, because filesystems disagree on whether it equals its lowercase form
+  ([`toFileNameLowerCase`](https://github.com/microsoft/TypeScript/blob/c63de15a992d37f0d6cec03ac7631872838602cb/src/compiler/core.ts#L1861-L1879)).
 
 ## Which TypeScript behavior each API follows
 
@@ -92,9 +137,10 @@ also exists against 5.9.3. "Not compared" means the entry was checked only again
   `require` and `types` conditions but not `node`. Lines 97-99 do not resolve package imports
   (`#...`). Lines 172-177 accept extensionless and `.ts` package files when `package.json` exists,
   which 7.0.2 rejects during compilation. Not compared.
-- **Path rebasing.** [`index.ts:78-140`](../../src/parse-tsconfig/index.ts#L78-L140) does not rebase
-  inherited `outFile` or `tsBuildInfoFile`, and prefixes rooted inherited file specifications. A
-  differently cased `${CONFIGDIR}` rebases differently. Not compared.
+- **`${CONFIGDIR}` in another case.** TypeScript recognizes the placeholder in any case but replaces
+  only the exact spelling ([source](https://github.com/microsoft/TypeScript/blob/c63de15a992d37f0d6cec03ac7631872838602cb/src/compiler/commandLineParser.ts#L3266-L3272)),
+  so an inherited `${CONFIGDIR}/x` becomes a literal directory under the extending config.
+  get-tsconfig puts it under the declaring config. Also differs from 5.9.3.
 - **`jsconfig.json`.** [`index.ts:174-185`](../../src/parse-tsconfig/index.ts#L174-L185) does not
   apply TypeScript's `jsconfig.json` preset, such as `allowJs: true`. Not compared.
 - **UNC paths on POSIX.** [`index.ts:584`](../../src/parse-tsconfig/index.ts#L584) collapses the
@@ -109,23 +155,21 @@ also exists against 5.9.3. "Not compared" means the entry was checked only again
 
 ### `createFilesMatcher`
 
-- **JSON includes.** [`files-matcher.ts:29-53,225-228`](../../src/files-matcher.ts#L29-L53) rejects
-  `a.json` for `{"resolveJsonModule": true, "include": ["*.json"]}`; 7.0.2 selects it. Not compared.
+- **JSON includes.** [`files-matcher.ts`](../../src/files-matcher.ts) rejects `a.json` for
+  `{"resolveJsonModule": true, "include": ["*.json"]}`; 7.0.2 selects it. Also differs from 5.9.3, and
+  listed in `knownDifferences`.
 - **Extension priority.** With `allowJs`, same-basename `a.ts` and `a.js` are both accepted; 7.0.2
-  selects only `a.ts`. Not compared.
-- **`?` wildcard.** [`files-matcher.ts:193-200`](../../src/files-matcher.ts#L193-L200) lets `?a.ts`
-  match `.a.ts`, which 7.0.2 rejects, and treats an emoji as two characters, where 7.0.2 matches one
-  code point. `node_modul?s/a.ts` matches `node_modules/a.ts` only in get-tsconfig. Not compared.
-- **`.min.js`.** `a.?in.js` matches `a.min.js`, and `*/a.ts` matches `b.min.js/a.ts`, only in
-  get-tsconfig. Not compared.
-- **Invalid and missing specifications.** `include: ["src/**"]` matches `src/a.ts`, but 7.0.2
-  rejects the pattern. An include for a missing file matches without a filesystem check. Not
-  compared.
+  selects only `a.ts`. Also differs from 5.9.3, and listed in `knownDifferences`.
+- **`?` wildcard.** [`files-matcher.ts`](../../src/files-matcher.ts) treats an emoji as two
+  characters, where 7.0.2 matches one code point. Matches 5.9.3. `node_modul?s/a.ts` matches
+  `node_modules/a.ts` only in get-tsconfig. Also differs from 5.9.3, and listed in `knownDifferences`.
+- **`.min.js`.** `a.?in.js` matches `a.min.js`, and `*/a.ts` matches `b.min.js/a.ts`, where 7.0.2
+  rejects both. Matches 5.9.3.
+- **Invalid and missing specifications.** An `include` or `exclude` spec with `..` after `**`,
+  such as `**/../a.ts`, is applied, where TypeScript drops it (TS5065). Also differs from 5.9.3, and listed in
+  `knownDifferences`. An include for a missing file matches without a filesystem check. Not compared.
 - **`checkJs`.** [`files-matcher.ts:42`](../../src/files-matcher.ts#L42) does not derive `allowJs`
   from `checkJs` for a raw config; `parseTsconfig` output does derive it. Not compared.
-- **Literal case.** [`files-matcher.ts:221`](../../src/files-matcher.ts#L221) compares literal
-  `files` case-sensitively. On a case-insensitive filesystem, 7.0.2 selects `a.ts` for
-  `files: ["A.ts"]`. Not compared.
 
 ### `createPathsMatcher`
 
@@ -168,7 +212,7 @@ Against 7.0.2:
 ## Evidence gaps
 
 - Entries marked "Not compared" may be existing bugs against 5.9.3 or new TypeScript 7 differences.
-  Compare each with 5.9.3 before deciding whether to fix it.
+  Add a case to [`typescript-parity.ts`](../../tests/specs/typescript-parity.ts) to find out.
 - Native Windows, real UNC shares, and the language service end to end were source-audited but not
   run.
 

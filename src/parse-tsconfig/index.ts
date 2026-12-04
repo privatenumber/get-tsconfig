@@ -8,6 +8,13 @@ import { resolveExtendsPath } from './resolve-extends-path.js';
 
 const pathRelative = (from: string, to: string) => normalizeRelativePath(path.relative(from, to));
 
+// An absolute path is not joined to the config directory
+const relativizeToConfig = (directoryPath: string, filePath: string) => (
+	path.isAbsolute(filePath)
+		? pathRelative(directoryPath, filePath)
+		: normalizeRelativePath(filePath)
+);
+
 const filesProperties = [
 	'files',
 	'include',
@@ -45,7 +52,7 @@ const prefixPattern = (
 	pattern: string,
 ): string => {
 	const relativeDir = path.relative(fromDirectoryPath, extendsDirectoryPath);
-	if (!relativeDir) {
+	if (!relativeDir || path.isAbsolute(pattern)) {
 		return pattern;
 	}
 
@@ -285,7 +292,7 @@ const _parseTsconfig = (
 				}
 
 				if (!outputPath.startsWith(configDirPlaceholder)) {
-					outputPath = normalizeRelativePath(outputPath);
+					outputPath = relativizeToConfig(directoryPath, outputPath);
 				}
 
 				compilerOptions[outputField] = outputPath;
@@ -303,7 +310,7 @@ const _parseTsconfig = (
 		config.files = config.files.map(file => (
 			file.startsWith(configDirPlaceholder)
 				? file
-				: normalizeRelativePath(file)
+				: relativizeToConfig(directoryPath, file)
 		));
 	}
 
@@ -622,12 +629,10 @@ export const parseTsconfig = (
 		for (const property of ['rootDirs', 'typeRoots'] as const) {
 			const value = compilerOptions[property];
 			if (value) {
-				compilerOptions[property] = value.map((v) => {
-					const resolvedPath = interpolateConfigDir(v, configDir);
-					return resolvedPath
-						? pathRelative(configDir, resolvedPath)
-						: normalizeRelativePath(v);
-				});
+				compilerOptions[property] = value.map(directory => relativizeToConfig(
+					configDir,
+					interpolateConfigDir(directory, configDir) ?? directory,
+				));
 			}
 		}
 

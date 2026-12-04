@@ -2,16 +2,16 @@ import path from 'node:path';
 import type { TsConfigResult, PathsMatcher } from '../types.js';
 import { implicitBaseUrlSymbol } from '../utils/constants.js';
 import {
-	assertStarCount,
-	parsePattern,
-	isPatternMatch,
-} from './utils.js';
-import {
 	isRootedDiskPath,
 	pathIsAbsolute,
 	pathIsRelative,
 	resolvePath,
-} from './typescript-path.js';
+} from '../utils/typescript-path.js';
+import {
+	assertStarCount,
+	parsePattern,
+	isPatternMatch,
+} from './utils.js';
 import type { StarPattern, PathEntry } from './types.js';
 
 const parsePaths = (

@@ -3,28 +3,9 @@ import slash from 'slash';
 import type { TsConfigJson } from 'type-fest';
 import { isFsCaseSensitive } from 'is-fs-case-sensitive';
 import type { TsConfigResult, TsConfigJsonResolved } from './types.js';
+import { resolvePath } from './utils/typescript-path.js';
 
 export type FileMatcher = (filePath: string) => (TsConfigJsonResolved | undefined);
-
-const { join: posixJoin } = path.posix;
-
-/**
- * `path.posix.join` collapses the leading double slash of a UNC root
- * (e.g. `//server/share` -> `/server/share`), but the file paths passed
- * into the matcher keep both slashes, so resolved patterns would never match
- * https://github.com/privatenumber/get-tsconfig/issues/133
- */
-const pathJoin = (
-	basePath: string,
-	subpath: string,
-) => {
-	const joined = posixJoin(basePath, subpath);
-	return (
-		basePath.startsWith('//') && !joined.startsWith('//')
-			? `/${joined}`
-			: joined
-	);
-};
 
 const baseExtensions = {
 	ts: ['.ts', '.tsx', '.d.ts'],
@@ -149,14 +130,16 @@ export const createFilesMatcher = (
 		files, include, exclude, compilerOptions,
 	} = config;
 	const resolvePattern = (pattern: string) => (
-		path.isAbsolute(pattern) ? pattern : pathJoin(projectDirectory, pattern)
-	).replace(trailingSlashes, '');
+		resolvePath(projectDirectory, pattern).replace(trailingSlashes, '')
+	);
 	const canonicalizePath = (filePath: string) => (
 		caseSensitivePaths
 			? filePath
 			: filePath.replaceAll(fileNameLowerCasePattern, part => part.toLowerCase())
 	);
-	const filesList = files?.map(filePath => canonicalizePath(resolvePattern(filePath)));
+	const filesSet = files && new Set(
+		files.map(filePath => canonicalizePath(resolvePattern(filePath))),
+	);
 	const extensions = getSupportedExtensions(compilerOptions);
 	const regexpFlags = caseSensitivePaths ? '' : 'i';
 
@@ -196,7 +179,7 @@ export const createFilesMatcher = (
 
 			// https://github.com/microsoft/TypeScript/blob/acf854b636e0b8e5a12c3f9951d4edfa0fa73bcd/src/compiler/utilities.ts#L8178
 			if (isImplicitGlobPattern.test(projectFilePath)) {
-				projectFilePath = pathJoin(projectFilePath, matchAllGlob);
+				projectFilePath = resolvePath(projectFilePath, matchAllGlob);
 			}
 
 			const projectFilePathPattern = escapeForRegexp(projectFilePath)
@@ -216,12 +199,11 @@ export const createFilesMatcher = (
 
 				// Replace ?
 				.replaceAll(/(\/)?\\\?/g, (_, hasSlash) => {
-					const pattern = anyCharacter;
 					if (hasSlash) {
-						return `/${implicitExcludePathRegexPattern}${pattern}`;
+						return `/${implicitExcludePathRegexPattern}${noPeriodOrSlash}`;
 					}
 
-					return pattern;
+					return anyCharacter;
 				});
 
 			return new RegExp(
@@ -242,7 +224,7 @@ export const createFilesMatcher = (
 			filePath = slash(filePath);
 		}
 
-		if (filesList?.includes(canonicalizePath(filePath))) {
+		if (filesSet?.has(canonicalizePath(filePath))) {
 			return config;
 		}
 

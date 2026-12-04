@@ -1,7 +1,6 @@
 /**
- * TypeScript's path handling, used to build `paths` and `baseUrl` candidates exactly as
- * TypeScript 5.9.3's module resolver does (`normalizePath(combinePaths(base, path))`), for rooted
- * paths only. tests/specs/typescript-path.ts compares it with TypeScript at runtime
+ * TypeScript 5.9.3's path handling (`normalizePath(combinePaths(base, path))`), for rooted paths
+ * only. tests/specs/typescript-path.ts compares it with TypeScript at runtime
  */
 
 /**
