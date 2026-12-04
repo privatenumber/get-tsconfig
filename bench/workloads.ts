@@ -58,6 +58,11 @@ export const createWorkloads = (library: Library): Record<string, () => unknown>
 
 	// The cache holds file contents, so this times parsing without the filesystem
 	const cache = new Map();
+	const smallConfigPath = inProject('tsconfig.json');
+	const extendingConfigPath = inProject('extends.json');
+	parseTsconfig(smallConfigPath, cache);
+	parseTsconfig(extendingConfigPath, cache);
+
 	const createMatcher = (config: object) => createFilesMatcher({
 		path: inProject('tsconfig.json'),
 		config,
@@ -72,15 +77,18 @@ export const createWorkloads = (library: Library): Record<string, () => unknown>
 		return matched;
 	};
 
-	const includeMatcher = createMatcher({
+	const includeConfig = {
 		include: ['src', 'tests/**/*.ts'],
 		exclude: ['src/generated', 'coverage'],
-	});
-	const literalMatcher = createMatcher({ files: literalFiles });
-	const pathsMatcher = createPathsMatcher({
-		path: inProject('tsconfig.json'),
+	};
+	const literalConfig = { files: literalFiles };
+	const includeMatcher = createMatcher(includeConfig);
+	const literalMatcher = createMatcher(literalConfig);
+	const pathsConfig = {
+		path: smallConfigPath,
 		config: { compilerOptions: { paths: pathAliases } },
-	})!;
+	};
+	const pathsMatcher = createPathsMatcher(pathsConfig)!;
 	const resolveAll = (specifiers: string[]) => {
 		let candidates = 0;
 		for (const specifier of specifiers) {
@@ -93,16 +101,14 @@ export const createWorkloads = (library: Library): Record<string, () => unknown>
 	const unmatchedSpecifiers = range(100).map(index => `dependency${index}`);
 
 	return {
-		'parseTsconfig: small config': () => parseTsconfig(inProject('tsconfig.json'), cache),
-		'parseTsconfig: inherited path options': () => parseTsconfig(inProject('extends.json'), cache),
-		'createFilesMatcher: 1,000 literal files': () => createMatcher({ files: literalFiles }),
-		'createFilesMatcher: include and exclude': () => createMatcher({
-			include: ['src', 'tests/**/*.ts'],
-			exclude: ['src/generated', 'coverage'],
-		}),
+		'parseTsconfig: small config': () => parseTsconfig(smallConfigPath, cache),
+		'parseTsconfig: inherited path options': () => parseTsconfig(extendingConfigPath, cache),
+		'createFilesMatcher: 1,000 literal files': () => createMatcher(literalConfig),
+		'createFilesMatcher: include and exclude': () => createMatcher(includeConfig),
 		'files matcher: 1,000 included paths': () => count(sourcePaths, includeMatcher),
 		'files matcher: 1,000 excluded paths': () => count(excludedPaths, includeMatcher),
 		'files matcher: 1,000 paths against 1,000 literal files': () => count(sourcePaths, literalMatcher),
+		'createPathsMatcher: 112 aliases': () => createPathsMatcher(pathsConfig),
 		'paths matcher: 100 exact lookups': () => resolveAll(exactSpecifiers),
 		'paths matcher: 100 wildcard lookups': () => resolveAll(wildcardSpecifiers),
 		'paths matcher: 100 unmatched lookups': () => resolveAll(unmatchedSpecifiers),
