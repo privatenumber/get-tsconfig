@@ -656,6 +656,28 @@ export default testSuite('merges', ({ describe, test }) => {
 		});
 	});
 
+	for (const property of ['outFile', 'tsBuildInfoFile'] as const) {
+		test(`${property} gets inherited with relative path`, async () => {
+			await using fixture = await createFixture({
+				'a/dep.json': createTsconfigJson({
+					compilerOptions: {
+						[property]: './out/file',
+					},
+				}),
+				'tsconfig.json': createTsconfigJson({
+					extends: './a/dep.json',
+				}),
+				'file.ts': '',
+			});
+
+			const expectedTsconfig = await getTscTsconfig(fixture.path);
+			delete expectedTsconfig.files;
+
+			const tsconfig = parseTsconfig(fixture.getPath('tsconfig.json'));
+			expect(tsconfig).toStrictEqual(expectedTsconfig);
+		});
+	}
+
 	test('nested extends', async () => {
 		await using fixture = await createFixture({
 			'file.ts': '',
@@ -855,6 +877,29 @@ export default testSuite('merges', ({ describe, test }) => {
 			expect(parsedTsconfig).toStrictEqual(expectedTsconfig);
 		});
 
+		test('watchOptions', async () => {
+			await using fixture = await createFixture({
+				'tsconfig.json': createTsconfigJson({
+					watchOptions: {
+						excludeDirectories: ['${configDir}/dist', 'relative'],
+						excludeFiles: ['${configDir}/file.ts'],
+					},
+				}),
+				extended: {
+					'tsconfig.json': createTsconfigJson({
+						extends: '../tsconfig.json',
+					}),
+					'file.ts': '',
+				},
+			});
+
+			const expectedTsconfig = await getTscTsconfig(fixture.getPath('extended'));
+			delete expectedTsconfig.files;
+
+			const parsedTsconfig = parseTsconfig(fixture.getPath('extended/tsconfig.json'));
+			expect(parsedTsconfig).toStrictEqual(expectedTsconfig);
+		});
+
 		test('parent path', async () => {
 			await using fixture = await createFixture({
 				'file-b.ts': '',
@@ -868,6 +913,37 @@ export default testSuite('merges', ({ describe, test }) => {
 					'tsconfig.json': createTsconfigJson({
 						extends: '../tsconfig.json',
 					}),
+				},
+			});
+
+			const expectedTsconfig = await getTscTsconfig(fixture.getPath('extended'));
+			delete expectedTsconfig.files;
+
+			const parsedTsconfig = parseTsconfig(fixture.getPath('extended/tsconfig.json'));
+			const [implicitBaseUrl] = Object.getOwnPropertySymbols(parsedTsconfig.compilerOptions);
+
+			// @ts-expect-error Symbol is private
+			delete parsedTsconfig.compilerOptions[implicitBaseUrl];
+
+			expect(parsedTsconfig).toStrictEqual(expectedTsconfig);
+		});
+
+		test('removes trailing slash', async () => {
+			await using fixture = await createFixture({
+				'tsconfig.json': createTsconfigJson({
+					compilerOptions: {
+						paths: {
+							'@/*': ['${configDir}/src/'],
+						},
+					},
+					include: ['${configDir}/src/'],
+					exclude: ['${configDir}/dist/'],
+				}),
+				extended: {
+					'tsconfig.json': createTsconfigJson({
+						extends: '../tsconfig.json',
+					}),
+					'src/file.ts': '',
 				},
 			});
 

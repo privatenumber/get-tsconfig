@@ -14,10 +14,15 @@ const filesProperties = [
 	'exclude',
 ] as const;
 
+const watchOptionsPathsProperties = [
+	'excludeDirectories',
+	'excludeFiles',
+] as const;
+
 /**
  * Resolves a path from extended config to canonical form relative to parent config.
  * TypeScript normalizes these paths: nested/../. → .
- * Used for: baseUrl, outDir, rootDir, declarationDir
+ * Used for: baseUrl, outDir, rootDir, declarationDir, outFile, tsBuildInfoFile
  */
 const resolveAndRelativize = (
 	fromDirectoryPath: string,
@@ -110,6 +115,24 @@ const resolveExtends = (
 				fromDirectoryPath,
 				extendsDirectoryPath,
 				rootDir,
+			);
+		}
+
+		const { outFile } = compilerOptions;
+		if (outFile && !outFile.startsWith(configDirPlaceholder)) {
+			compilerOptions.outFile = resolveAndRelativize(
+				fromDirectoryPath,
+				extendsDirectoryPath,
+				outFile,
+			);
+		}
+
+		const { tsBuildInfoFile } = compilerOptions;
+		if (tsBuildInfoFile && !tsBuildInfoFile.startsWith(configDirPlaceholder)) {
+			compilerOptions.tsBuildInfoFile = resolveAndRelativize(
+				fromDirectoryPath,
+				extendsDirectoryPath,
+				tsBuildInfoFile,
 			);
 		}
 
@@ -238,6 +261,8 @@ const _parseTsconfig = (
 		const normalizedPaths = [
 			'baseUrl',
 			'rootDir',
+			'outFile',
+			'tsBuildInfoFile',
 		] as const;
 
 		for (const property of normalizedPaths) {
@@ -285,16 +310,15 @@ const _parseTsconfig = (
 	if (config.watchOptions) {
 		const { watchOptions } = config;
 
-		if (watchOptions.excludeDirectories) {
-			watchOptions.excludeDirectories = watchOptions.excludeDirectories.map(
-				excludePath => slash(path.resolve(directoryPath, excludePath)),
-			);
-		}
-
-		if (watchOptions.excludeFiles) {
-			watchOptions.excludeFiles = watchOptions.excludeFiles.map(
-				excludePath => slash(path.resolve(directoryPath, excludePath)),
-			);
+		for (const property of watchOptionsPathsProperties) {
+			const value = watchOptions[property];
+			if (value) {
+				watchOptions[property] = value.map(excludePath => (
+					excludePath.startsWith(configDirPlaceholder)
+						? excludePath
+						: slash(path.resolve(directoryPath, excludePath))
+				));
+			}
 		}
 
 		if (watchOptions.watchFile) {
@@ -321,7 +345,7 @@ const interpolateConfigDir = (
 	configDir: string,
 ) => {
 	if (filePath.startsWith(configDirPlaceholder)) {
-		return slash(path.join(configDir, filePath.slice(configDirPlaceholder.length)));
+		return slash(path.resolve(configDir, `./${filePath.slice(configDirPlaceholder.length)}`));
 	}
 };
 
@@ -625,6 +649,18 @@ export const parseTsconfig = (
 			config[property] = value.map(
 				filePath => interpolateConfigDir(filePath, configDir) ?? filePath,
 			);
+		}
+	}
+
+	const { watchOptions } = config;
+	if (watchOptions) {
+		for (const property of watchOptionsPathsProperties) {
+			const value = watchOptions[property];
+			if (value) {
+				watchOptions[property] = value.map(
+					excludePath => interpolateConfigDir(excludePath, configDir) ?? excludePath,
+				);
+			}
 		}
 	}
 

@@ -116,6 +116,9 @@ const trailingSlashes = /(?<=[^/])\/+$/;
  */
 const endsInRecursiveWildcard = /(?:^|\/)\*\*$/;
 
+// TypeScript preserves dotted capital I when canonicalizing case-insensitive paths.
+const fileNameLowerCasePattern = /[^\u0130\u0131\u00DFa-z0-9\\/:\-_. ]+/g;
+
 const anyCharacter = '[^/]';
 
 const noPeriodOrSlash = '[^./]';
@@ -148,7 +151,12 @@ export const createFilesMatcher = (
 	const resolvePattern = (pattern: string) => (
 		path.isAbsolute(pattern) ? pattern : pathJoin(projectDirectory, pattern)
 	).replace(trailingSlashes, '');
-	const filesList = files?.map(resolvePattern);
+	const canonicalizePath = (filePath: string) => (
+		caseSensitivePaths
+			? filePath
+			: filePath.replaceAll(fileNameLowerCasePattern, part => part.toLowerCase())
+	);
+	const filesList = files?.map(filePath => canonicalizePath(resolvePattern(filePath)));
 	const extensions = getSupportedExtensions(compilerOptions);
 	const regexpFlags = caseSensitivePaths ? '' : 'i';
 
@@ -234,7 +242,7 @@ export const createFilesMatcher = (
 			filePath = slash(filePath);
 		}
 
-		if (filesList?.includes(filePath)) {
+		if (filesList?.includes(canonicalizePath(filePath))) {
 			return config;
 		}
 
