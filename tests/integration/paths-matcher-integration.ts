@@ -411,6 +411,53 @@ describe('paths', () => {
 		]);
 	});
 
+	test('prefix and suffix must not overlap', async () => {
+		await using fixture = await createFixture({
+			'tsconfig.json': createTsconfigJson({
+				compilerOptions: {
+					paths: {
+						'@/*/utils': ['./src/utils'],
+					},
+				},
+			}),
+			'src/utils.ts': '',
+		});
+
+		const tsconfig = getTsconfig(fixture.path);
+		expect(tsconfig).toBeDefined();
+		expect(resolvePathAlias(tsconfig!, '@/utils')).toStrictEqual([]);
+
+		for (const specifier of ['@//utils', '@/core/utils']) {
+			const resolvedAttempts = await getTscResolution(specifier, fixture.path);
+			expect(resolvePathAlias(tsconfig!, specifier)).toStrictEqual([
+				resolvedAttempts[0].filePath.slice(0, -3),
+			]);
+		}
+	});
+
+	test('overlapping prefix and suffix falls back to another pattern', async () => {
+		await using fixture = await createFixture({
+			'tsconfig.json': createTsconfigJson({
+				compilerOptions: {
+					paths: {
+						'@/*/utils': ['./src/utils'],
+						'*': ['./fallback/*'],
+					},
+				},
+			}),
+			'src/utils.ts': '',
+			'fallback/@/utils.ts': '',
+		});
+
+		const tsconfig = getTsconfig(fixture.path);
+		expect(tsconfig).toBeDefined();
+
+		const resolvedAttempts = await getTscResolution('@/utils', fixture.path);
+		expect(resolvePathAlias(tsconfig!, '@/utils')).toStrictEqual([
+			resolvedAttempts[0].filePath.slice(0, -3),
+		]);
+	});
+
 	/**
 	 * Each candidate must equal one TypeScript tries. TypeScript builds every candidate as
 	 * `normalizePath(combinePaths(base, path))`, which these cases exercise: overlapping

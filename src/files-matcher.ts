@@ -2,26 +2,7 @@ import path from 'node:path';
 import slash from 'slash';
 import { isFsCaseSensitive } from 'is-fs-case-sensitive';
 import type { TsconfigJson, TsconfigResult } from './types.js';
-
-const { join: posixJoin } = path.posix;
-
-/**
- * `path.posix.join` collapses the leading double slash of a UNC root
- * (e.g. `//server/share` -> `/server/share`), but the file paths passed
- * into the matcher keep both slashes, so resolved patterns would never match
- * https://github.com/privatenumber/get-tsconfig/issues/133
- */
-const pathJoin = (
-	basePath: string,
-	subpath: string,
-) => {
-	const joined = posixJoin(basePath, subpath);
-	return (
-		basePath.startsWith('//') && !joined.startsWith('//')
-			? `/${joined}`
-			: joined
-	);
-};
+import { resolvePath } from './utils/typescript-path.js';
 
 const baseExtensions = {
 	ts: ['.ts', '.tsx', '.d.ts'],
@@ -100,6 +81,22 @@ const isImplicitGlobPattern = /(?:^|\/)[^.*?]+$/;
 
 const matchAllGlob = '**/*';
 
+/**
+ * Patterns are built from normalized path components, so a trailing slash
+ * never reaches the pattern and `dist/` is the same spec as `dist`
+ * https://github.com/microsoft/TypeScript/blob/acf854b636e0b8e5a12c3f9951d4edfa0fa73bcd/src/compiler/utilities.ts#L8168
+ */
+const trailingSlashes = /(?<=[^/])\/+$/;
+
+/**
+ * An include spec whose last component is `**` is invalid and gets dropped
+ * https://github.com/microsoft/TypeScript/blob/acf854b636e0b8e5a12c3f9951d4edfa0fa73bcd/src/compiler/utilities.ts#L8170
+ */
+const endsInRecursiveWildcard = /(?:^|\/)\*\*$/;
+
+// TypeScript preserves dotted capital I when canonicalizing case-insensitive paths.
+const fileNameLowerCasePattern = /[^\u0130\u0131\u00DFa-z0-9\\/:\-_. ]+/g;
+
 const anyCharacter = '[^/]';
 
 const noPeriodOrSlash = '[^./]';
@@ -107,6 +104,7 @@ const noPeriodOrSlash = '[^./]';
 const isWindows = process.platform === 'win32';
 
 type CompiledPatterns = {
+	canonicalizePath: (filePath: string) => string;
 	filesSet: Set<string> | undefined;
 	extensions: string[];
 	excludePatterns: RegExp[];
@@ -137,10 +135,15 @@ const compilePatterns = (
 		files, include, exclude, compilerOptions,
 	} = config;
 	const resolvePattern = (pattern: string) => (
-		path.isAbsolute(pattern) ? pattern : pathJoin(projectDirectory, pattern)
+		resolvePath(projectDirectory, pattern).replace(trailingSlashes, '')
+	);
+	const canonicalizePath = (filePath: string) => (
+		caseSensitivePaths
+			? filePath
+			: filePath.replaceAll(fileNameLowerCasePattern, part => part.toLowerCase())
 	);
 	const filesSet = files
-		? new Set(files.map(resolvePattern))
+		? new Set(files.map(filePath => canonicalizePath(resolvePattern(filePath))))
 		: undefined;
 	const extensions = getSupportedExtensions(compilerOptions);
 	const regexpFlags = caseSensitivePaths ? '' : 'i';
@@ -172,13 +175,16 @@ const compilePatterns = (
 
 	// https://github.com/microsoft/TypeScript/blob/acf854b636e0b8e5a12c3f9951d4edfa0fa73bcd/src/compiler/commandLineParser.ts#LL3020C29-L3020C47
 	const includeSpec = (files || include) ? include : [matchAllGlob];
-	const includePatterns = includeSpec
-		? includeSpec.map((filePath) => {
+	const validIncludeSpec = includeSpec?.filter(
+		filePath => !endsInRecursiveWildcard.test(resolvePattern(filePath)),
+	);
+	const includePatterns = validIncludeSpec
+		? validIncludeSpec.map((filePath) => {
 			let projectFilePath = resolvePattern(filePath);
 
 			// https://github.com/microsoft/TypeScript/blob/acf854b636e0b8e5a12c3f9951d4edfa0fa73bcd/src/compiler/utilities.ts#L8178
 			if (isImplicitGlobPattern.test(projectFilePath)) {
-				projectFilePath = pathJoin(projectFilePath, matchAllGlob);
+				projectFilePath = resolvePath(projectFilePath, matchAllGlob);
 			}
 
 			const projectFilePathPattern = escapeForRegexp(projectFilePath)
@@ -198,12 +204,11 @@ const compilePatterns = (
 
 				// Replace ?
 				.replaceAll(/(\/)?\\\?/g, (_, hasSlash) => {
-					const pattern = anyCharacter;
 					if (hasSlash) {
-						return `/${implicitExcludePathRegexPattern}${pattern}`;
+						return `/${implicitExcludePathRegexPattern}${noPeriodOrSlash}`;
 					}
 
-					return pattern;
+					return anyCharacter;
 				});
 
 			return new RegExp(
@@ -214,6 +219,7 @@ const compilePatterns = (
 		: undefined;
 
 	return {
+		canonicalizePath,
 		filesSet,
 		extensions,
 		excludePatterns,
@@ -259,13 +265,14 @@ export const isFileIncluded = (
 	}
 
 	const {
+		canonicalizePath,
 		filesSet,
 		extensions,
 		excludePatterns,
 		includePatterns,
 	} = compiled;
 
-	if (filesSet?.has(filePath)) {
+	if (filesSet?.has(canonicalizePath(filePath))) {
 		return true;
 	}
 

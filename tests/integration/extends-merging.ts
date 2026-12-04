@@ -1,3 +1,4 @@
+import { writeFile } from 'node:fs/promises';
 import { describe, test, expect } from 'manten';
 import { createFixture } from 'fs-fixture';
 import { readTsconfig } from '#get-tsconfig';
@@ -5,6 +6,24 @@ import { createTsconfigJson } from '../utils/fixture-helpers.ts';
 import { getTscTsconfig } from '../utils/typescript-helpers.ts';
 
 describe('merges', () => {
+	for (const property of ['rootDirs', 'typeRoots'] as const) {
+		test(`preserves inherited absolute ${property}`, async () => {
+			await using fixture = await createFixture({
+				'src/file.ts': '',
+				'tsconfig.json': createTsconfigJson({ extends: './config/base.json' }),
+				'config/base.json': '',
+			});
+			await writeFile(fixture.getPath('config/base.json'), createTsconfigJson({
+				compilerOptions: { [property]: [fixture.getPath('src')] },
+			}));
+
+			const expectedTsconfig = await getTscTsconfig(fixture.path);
+			delete expectedTsconfig.files;
+			const tsconfig = readTsconfig(fixture.getPath('tsconfig.json')).config;
+			expect(tsconfig).toStrictEqual(expectedTsconfig);
+		});
+	}
+
 	describe('error handling', () => {
 		test('invalid path', async () => {
 			await using fixture = await createFixture({
@@ -653,6 +672,28 @@ describe('merges', () => {
 		});
 	});
 
+	for (const property of ['outFile', 'tsBuildInfoFile'] as const) {
+		test(`${property} gets inherited with relative path`, async () => {
+			await using fixture = await createFixture({
+				'a/dep.json': createTsconfigJson({
+					compilerOptions: {
+						[property]: './out/file',
+					},
+				}),
+				'tsconfig.json': createTsconfigJson({
+					extends: './a/dep.json',
+				}),
+				'file.ts': '',
+			});
+
+			const expectedTsconfig = await getTscTsconfig(fixture.path);
+			delete expectedTsconfig.files;
+
+			const tsconfig = readTsconfig(fixture.getPath('tsconfig.json')).config;
+			expect(tsconfig).toStrictEqual(expectedTsconfig);
+		});
+	}
+
 	test('nested extends', async () => {
 		await using fixture = await createFixture({
 			'file.ts': '',
@@ -852,6 +893,29 @@ describe('merges', () => {
 			expect(parsedTsconfig).toStrictEqual(expectedTsconfig);
 		});
 
+		test('watchOptions', async () => {
+			await using fixture = await createFixture({
+				'tsconfig.json': createTsconfigJson({
+					watchOptions: {
+						excludeDirectories: ['${configDir}/dist', 'relative'],
+						excludeFiles: ['${configDir}/file.ts'],
+					},
+				}),
+				extended: {
+					'tsconfig.json': createTsconfigJson({
+						extends: '../tsconfig.json',
+					}),
+					'file.ts': '',
+				},
+			});
+
+			const expectedTsconfig = await getTscTsconfig(fixture.getPath('extended'));
+			delete expectedTsconfig.files;
+
+			const parsedTsconfig = readTsconfig(fixture.getPath('extended/tsconfig.json')).config;
+			expect(parsedTsconfig).toStrictEqual(expectedTsconfig);
+		});
+
 		test('parent path', async () => {
 			await using fixture = await createFixture({
 				'file-b.ts': '',
@@ -872,6 +936,37 @@ describe('merges', () => {
 			delete expectedTsconfig.files;
 
 			const { config: parsedTsconfig } = readTsconfig(fixture.getPath('extended/tsconfig.json'));
+			const [implicitBaseUrl] = Object.getOwnPropertySymbols(parsedTsconfig.compilerOptions);
+
+			// @ts-expect-error Symbol is private
+			delete parsedTsconfig.compilerOptions[implicitBaseUrl];
+
+			expect(parsedTsconfig).toStrictEqual(expectedTsconfig);
+		});
+
+		test('removes trailing slash', async () => {
+			await using fixture = await createFixture({
+				'tsconfig.json': createTsconfigJson({
+					compilerOptions: {
+						paths: {
+							'@/*': ['${configDir}/src/'],
+						},
+					},
+					include: ['${configDir}/src/'],
+					exclude: ['${configDir}/dist/'],
+				}),
+				extended: {
+					'tsconfig.json': createTsconfigJson({
+						extends: '../tsconfig.json',
+					}),
+					'src/file.ts': '',
+				},
+			});
+
+			const expectedTsconfig = await getTscTsconfig(fixture.getPath('extended'));
+			delete expectedTsconfig.files;
+
+			const parsedTsconfig = readTsconfig(fixture.getPath('extended/tsconfig.json')).config;
 			const [implicitBaseUrl] = Object.getOwnPropertySymbols(parsedTsconfig.compilerOptions);
 
 			// @ts-expect-error Symbol is private

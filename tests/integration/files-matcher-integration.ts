@@ -5,6 +5,7 @@ import { createFixture } from 'fs-fixture';
 import typescript from 'typescript';
 import { isFsCaseSensitive } from 'is-fs-case-sensitive';
 import {
+	getTsconfig,
 	isFileIncluded,
 	readTsconfig,
 	type TsconfigResult,
@@ -115,6 +116,41 @@ describe('isFileIncluded', () => {
 	});
 
 	describe('files', () => {
+		test('default case sensitivity follows the filesystem', async () => {
+			const config: TsconfigJsonResolved = {
+				files: ['source/file.ts'],
+			};
+			await using fixture = await createFixture({
+				'tsconfig.json': createTsconfigJson(config),
+				'Source/File.ts': '',
+			});
+			const tsconfigPath = fixture.getPath('tsconfig.json');
+			const filePath = fixture.getPath('Source/File.ts');
+			const matchConfig = {
+				config,
+				path: tsconfigPath,
+			};
+
+			expect(isFileIncluded(matchConfig, filePath)).toBe(!fsCaseSensitive);
+			expect(getTsconfig(filePath, { includes: true })?.path).toBe(
+				fsCaseSensitive ? undefined : slash(tsconfigPath),
+			);
+		});
+
+		test('preserves distinct dotted I names', () => {
+			const projectDirectory = path.resolve('/project-root');
+			const config: TsconfigJsonResolved = {
+				files: ['\u0130.ts'],
+			};
+			const matchConfig = {
+				config,
+				path: path.join(projectDirectory, 'tsconfig.json'),
+			};
+
+			expect(isFileIncluded(matchConfig, path.join(projectDirectory, '\u0130.ts'))).toBe(true);
+			expect(isFileIncluded(matchConfig, path.join(projectDirectory, 'i\u0307.ts'))).toBe(false);
+		});
+
 		test('disables default include', async () => {
 			const tsconfig: TsconfigJsonResolved = {
 				files: ['index.ts'],
@@ -140,6 +176,32 @@ describe('isFileIncluded', () => {
 
 			assertFilesMatch(matchConfig, tsFiles);
 			expect(isFileIncluded(matchConfig, fixture.getPath('no-match.ts'))).toBe(false);
+		});
+
+		test('trailing slash', async () => {
+			const tsconfig: TsconfigJsonResolved = {
+				files: ['index.ts/'],
+			};
+
+			await using fixture = await createFixture({
+				'tsconfig.json': createTsconfigJson(tsconfig),
+				'index.ts': '',
+			});
+
+			const tsconfigPath = fixture.getPath('tsconfig.json');
+			const tsFiles = getTscMatchingFiles(tsconfigPath);
+
+			expect(tsFiles).toStrictEqual([
+				slash(fixture.getPath('index.ts')),
+			]);
+
+			assertFilesMatch(
+				{
+					config: tsconfig,
+					path: tsconfigPath,
+				},
+				tsFiles,
+			);
 		});
 
 		test('files outside of project', async () => {
@@ -255,6 +317,60 @@ describe('isFileIncluded', () => {
 				config: tsconfig,
 				path: tsconfigPath,
 			}, tsFiles);
+		});
+
+		test('trailing slash', async () => {
+			const tsconfig: TsconfigJsonResolved = {
+				include: ['dir-a/*/'],
+			};
+
+			await using fixture = await createFixture({
+				'tsconfig.json': createTsconfigJson(tsconfig),
+				'dir-a': testFiles,
+			});
+
+			const tsconfigPath = fixture.getPath('tsconfig.json');
+			const tsFiles = getTscMatchingFiles(tsconfigPath);
+			expect(tsFiles.length).toBe(7);
+
+			assertFilesMatch(
+				{
+					config: tsconfig,
+					path: tsconfigPath,
+				},
+				tsFiles,
+			);
+		});
+
+		test('ends in recursive wildcard', async () => {
+			const tsconfig: TsconfigJsonResolved = {
+				include: ['dir-a/**', 'dir-b/**/'],
+			};
+
+			await using fixture = await createFixture({
+				'tsconfig.json': createTsconfigJson(tsconfig),
+				'dir-a': testFiles,
+				'dir-b': testFiles,
+			});
+
+			const tsconfigPath = fixture.getPath('tsconfig.json');
+			const tsFiles = getTscMatchingFiles(tsconfigPath);
+			expect(tsFiles.length).toBe(0);
+
+			const matchConfig = {
+				config: tsconfig,
+				path: tsconfigPath,
+			};
+
+			expect(isFileIncluded(
+				matchConfig,
+				fixture.getPath('dir-a/ts.ts'),
+			)).toBe(false);
+
+			expect(isFileIncluded(
+				matchConfig,
+				fixture.getPath('dir-b/ts.ts'),
+			)).toBe(false);
 		});
 
 		test('include matches nested directories', async () => {
@@ -833,6 +949,34 @@ describe('isFileIncluded', () => {
 				}
 			});
 
+			test('trailing slash', async () => {
+				const tsconfig: TsconfigJsonResolved = {
+					compilerOptions: {
+						outDir: 'out-dir/',
+						declarationDir: 'declaration-dir/',
+					},
+				};
+
+				await using fixture = await createFixture({
+					'tsconfig.json': createTsconfigJson(tsconfig),
+					...directories,
+				});
+
+				const tsconfigPath = fixture.getPath('tsconfig.json');
+				const tsFiles = getTscMatchingFiles(tsconfigPath);
+				expect(tsFiles.length).toBe(0);
+
+				const matchConfig = {
+					config: tsconfig,
+					path: tsconfigPath,
+				};
+
+				for (const filePath of directoryFileNames) {
+					const absoluteFilePath = path.join(fixture.path, filePath);
+					expect(isFileIncluded(matchConfig, absoluteFilePath)).toBe(false);
+				}
+			});
+
 			test('overwritable', async () => {
 				const tsconfig: TsconfigJsonResolved = {
 					compilerOptions: {
@@ -887,6 +1031,38 @@ describe('isFileIncluded', () => {
 			};
 
 			expect(isFileIncluded(matchConfig, fixture.getPath('some-dir/index.ts'))).toBe(false);
+		});
+
+		test('trailing slash', async () => {
+			const tsconfig: TsconfigJsonResolved = {
+				include: ['some-dir', 'other-dir'],
+				exclude: ['some-dir/', 'other-dir/**/'],
+			};
+
+			await using fixture = await createFixture({
+				'tsconfig.json': createTsconfigJson(tsconfig),
+				'some-dir/index.ts': '',
+				'other-dir/index.ts': '',
+			});
+
+			const tsconfigPath = fixture.getPath('tsconfig.json');
+			const tsFiles = getTscMatchingFiles(tsconfigPath);
+			expect(tsFiles.length).toBe(0);
+
+			const matchConfig = {
+				config: tsconfig,
+				path: tsconfigPath,
+			};
+
+			expect(isFileIncluded(
+				matchConfig,
+				fixture.getPath('some-dir/index.ts'),
+			)).toBe(false);
+
+			expect(isFileIncluded(
+				matchConfig,
+				fixture.getPath('other-dir/index.ts'),
+			)).toBe(false);
 		});
 
 		test('should not ignore directory with prefix', async () => {

@@ -21,4 +21,5 @@ describe('get-tsconfig', () => {
 	import('./integration/paths-matcher-integration.ts');
 	import('./integration/files-matcher-integration.ts');
 	import('./integration/typescript-version.ts');
+	import('./integration/typescript-parity.ts');
 });

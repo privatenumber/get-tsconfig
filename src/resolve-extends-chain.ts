@@ -13,23 +13,35 @@ import { applyVersionDefaults } from './version-defaults/index.js';
 
 const pathRelative = (from: string, to: string) => normalizeRelativePath(path.relative(from, to));
 
+// An absolute path is not joined to the config directory
+const relativizeToConfig = (directoryPath: string, filePath: string) => (
+	path.isAbsolute(filePath)
+		? pathRelative(directoryPath, filePath)
+		: normalizeRelativePath(filePath)
+);
+
 const filesProperties = [
 	'files',
 	'include',
 	'exclude',
 ] as const;
 
+const watchOptionsPathsProperties = [
+	'excludeDirectories',
+	'excludeFiles',
+] as const;
+
 /**
  * Resolves a path from extended config to canonical form relative to parent config.
  * TypeScript normalizes these paths: nested/../. → .
- * Used for: baseUrl, outDir, declarationDir, rootDir, rootDirs, typeRoots
+ * Used for: baseUrl, outDir, declarationDir, rootDir, outFile, tsBuildInfoFile, rootDirs, typeRoots
  */
 const resolveAndRelativize = (
 	fromDirectoryPath: string,
 	extendsDirectoryPath: string,
 	filePath: string,
 ): string => {
-	const absolutePath = path.join(extendsDirectoryPath, filePath);
+	const absolutePath = path.resolve(extendsDirectoryPath, filePath);
 	const relativePath = path.relative(fromDirectoryPath, absolutePath);
 	return slash(relativePath) || './';
 };
@@ -45,7 +57,7 @@ const prefixPattern = (
 	pattern: string,
 ): string => {
 	const relativeDir = path.relative(fromDirectoryPath, extendsDirectoryPath);
-	if (!relativeDir) {
+	if (!relativeDir || path.isAbsolute(pattern)) {
 		return pattern;
 	}
 
@@ -53,6 +65,15 @@ const prefixPattern = (
 	const cleanPattern = pattern.startsWith('./') ? pattern.slice(2) : pattern;
 	return slash(`${relativeDir}/${cleanPattern}`);
 };
+
+const inheritedPathFields = [
+	'baseUrl',
+	'outDir',
+	'declarationDir',
+	'rootDir',
+	'outFile',
+	'tsBuildInfoFile',
+] as const;
 
 const outputFields = [
 	'outDir',
@@ -64,7 +85,7 @@ const interpolateConfigDir = (
 	configDir: string,
 ) => {
 	if (filePath.startsWith(configDirPlaceholder)) {
-		return slash(path.join(configDir, filePath.slice(configDirPlaceholder.length)));
+		return slash(path.resolve(configDir, `./${filePath.slice(configDirPlaceholder.length)}`));
 	}
 };
 
@@ -164,7 +185,7 @@ export const resolveExtendsChain = (
 				if (rebasedParent.compilerOptions) {
 					const parentCompilerOptions = { ...rebasedParent.compilerOptions };
 
-					for (const field of ['baseUrl', 'outDir', 'declarationDir', 'rootDir'] as const) {
+					for (const field of inheritedPathFields) {
 						const value = parentCompilerOptions[field];
 						if (value && !value.startsWith(configDirPlaceholder)) {
 							parentCompilerOptions[field] = resolveAndRelativize(
@@ -225,6 +246,8 @@ export const resolveExtendsChain = (
 			const normalizedPaths = [
 				'baseUrl',
 				'rootDir',
+				'outFile',
+				'tsBuildInfoFile',
 			] as const;
 
 			for (const property of normalizedPaths) {
@@ -248,7 +271,7 @@ export const resolveExtendsChain = (
 					}
 
 					if (!outputPath.startsWith(configDirPlaceholder)) {
-						outputPath = normalizeRelativePath(outputPath);
+						outputPath = relativizeToConfig(directoryPath, outputPath);
 					}
 
 					compilerOptions[outputField] = outputPath;
@@ -266,17 +289,21 @@ export const resolveExtendsChain = (
 			config.files = config.files.map(file => (
 				file.startsWith(configDirPlaceholder)
 					? file
-					: normalizeRelativePath(file)
+					: relativizeToConfig(directoryPath, file)
 			));
 		}
 
 		if (config.watchOptions) {
 			const { watchOptions } = config;
 
-			for (const property of ['excludeDirectories', 'excludeFiles'] as const) {
+			for (const property of watchOptionsPathsProperties) {
 				if (watchOptions[property]) {
 					watchOptions[property] = watchOptions[property].map(
-						excludePath => slash(path.resolve(directoryPath, excludePath)),
+						excludePath => (
+							excludePath.startsWith(configDirPlaceholder)
+								? excludePath
+								: slash(path.resolve(directoryPath, excludePath))
+						),
 					);
 				}
 			}
@@ -318,12 +345,10 @@ export const resolveExtendsChain = (
 		for (const property of ['rootDirs', 'typeRoots'] as const) {
 			const value = compilerOptions[property];
 			if (value) {
-				compilerOptions[property] = value.map((v) => {
-					const resolvedPath = interpolateConfigDir(v, configDir);
-					return resolvedPath
-						? pathRelative(configDir, resolvedPath)
-						: normalizeRelativePath(v);
-				});
+				compilerOptions[property] = value.map(directory => relativizeToConfig(
+					configDir,
+					interpolateConfigDir(directory, configDir) ?? directory,
+				));
 			}
 		}
 
@@ -360,6 +385,20 @@ export const resolveExtendsChain = (
 				filePath => interpolateConfigDir(filePath, configDir) ?? filePath,
 			);
 		}
+	}
+
+	if (config.watchOptions) {
+		// Build a fresh object, as for compilerOptions above
+		const watchOptions = { ...config.watchOptions };
+		for (const property of watchOptionsPathsProperties) {
+			const value = watchOptions[property];
+			if (value) {
+				watchOptions[property] = value.map(
+					excludePath => interpolateConfigDir(excludePath, configDir) ?? excludePath,
+				);
+			}
+		}
+		config.watchOptions = watchOptions;
 	}
 
 	return {
