@@ -904,5 +904,36 @@ export default testSuite('merges', ({ describe, test }) => {
 
 			expect(parsedTsconfig).toStrictEqual(expectedTsconfig);
 		});
+
+		test('removes trailing slash', async () => {
+			await using fixture = await createFixture({
+				'tsconfig.json': createTsconfigJson({
+					compilerOptions: {
+						paths: {
+							'@/*': ['${configDir}/src/'],
+						},
+					},
+					include: ['${configDir}/src/'],
+					exclude: ['${configDir}/dist/'],
+				}),
+				extended: {
+					'tsconfig.json': createTsconfigJson({
+						extends: '../tsconfig.json',
+					}),
+					'src/file.ts': '',
+				},
+			});
+
+			const expectedTsconfig = await getTscTsconfig(fixture.getPath('extended'));
+			delete expectedTsconfig.files;
+
+			const parsedTsconfig = parseTsconfig(fixture.getPath('extended/tsconfig.json'));
+			const [implicitBaseUrl] = Object.getOwnPropertySymbols(parsedTsconfig.compilerOptions);
+
+			// @ts-expect-error Symbol is private
+			delete parsedTsconfig.compilerOptions[implicitBaseUrl];
+
+			expect(parsedTsconfig).toStrictEqual(expectedTsconfig);
+		});
 	});
 });

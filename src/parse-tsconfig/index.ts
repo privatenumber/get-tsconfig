@@ -341,7 +341,7 @@ const interpolateConfigDir = (
 	configDir: string,
 ) => {
 	if (filePath.startsWith(configDirPlaceholder)) {
-		return slash(path.join(configDir, filePath.slice(configDirPlaceholder.length)));
+		return slash(path.resolve(configDir, `./${filePath.slice(configDirPlaceholder.length)}`));
 	}
 };
 
