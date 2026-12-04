@@ -851,6 +851,54 @@ export default testSuite('createFilesMatcher', ({ describe }) => {
 						fixture.getPath('some-dir/nested-dir/d.ts'),
 					)).toBe(undefined);
 				});
+
+				test('leading * matches an empty prefix', async () => {
+					const tsconfig: TsConfigJsonResolved = {
+						include: [
+							'some-dir/*Service.ts',
+							'**/*a.ts',
+							'some-dir/*?.ts',
+						],
+					};
+
+					await using fixture = await createFixture({
+						'tsconfig.json': createTsconfigJson(tsconfig),
+						'a.ts': '',
+						'some-dir': {
+							'Service.ts': '',
+							'UserService.ts': '',
+							'.Service.ts': '',
+							'b.ts': '',
+							'nested-dir': {
+								'a.ts': '',
+								'.a.ts': '',
+							},
+						},
+					});
+
+					const tsconfigPath = fixture.getPath('tsconfig.json');
+					const tsFiles = getTscMatchingFiles(tsconfigPath);
+					expect(tsFiles).toStrictEqual([
+						fixture.getPath('a.ts'),
+						fixture.getPath('some-dir/Service.ts'),
+						fixture.getPath('some-dir/UserService.ts'),
+						fixture.getPath('some-dir/b.ts'),
+						fixture.getPath('some-dir/nested-dir/a.ts'),
+					].map(slash));
+
+					const matches = createFilesMatcher({
+						config: tsconfig,
+						path: tsconfigPath,
+					});
+
+					assertFilesMatch(matches, tsFiles);
+					expect(matches(
+						fixture.getPath('some-dir/.Service.ts'),
+					)).toBe(undefined);
+					expect(matches(
+						fixture.getPath('some-dir/nested-dir/.a.ts'),
+					)).toBe(undefined);
+				});
 			});
 
 			test('**/', async () => {
@@ -1310,6 +1358,40 @@ export default testSuite('createFilesMatcher', ({ describe }) => {
 				)).toBe(undefined);
 				expect(matches(
 					fixture.getPath('some-dir/qwwweeerrrt.ts'),
+				)).toBe(undefined);
+			});
+
+			test('leading *', async () => {
+				const tsconfig: TsConfigJsonResolved = {
+					exclude: ['some-dir/*Service.ts'],
+				};
+
+				await using fixture = await createFixture({
+					'tsconfig.json': createTsconfigJson(tsconfig),
+					'some-dir': {
+						'a.ts': '',
+						'Service.ts': '',
+						'UserService.ts': '',
+					},
+				});
+
+				const tsconfigPath = fixture.getPath('tsconfig.json');
+				const tsFiles = getTscMatchingFiles(tsconfigPath);
+				expect(tsFiles).toStrictEqual([
+					slash(fixture.getPath('some-dir/a.ts')),
+				]);
+
+				const matches = createFilesMatcher({
+					config: tsconfig,
+					path: tsconfigPath,
+				});
+
+				assertFilesMatch(matches, tsFiles);
+				expect(matches(
+					fixture.getPath('some-dir/Service.ts'),
+				)).toBe(undefined);
+				expect(matches(
+					fixture.getPath('some-dir/UserService.ts'),
 				)).toBe(undefined);
 			});
 
