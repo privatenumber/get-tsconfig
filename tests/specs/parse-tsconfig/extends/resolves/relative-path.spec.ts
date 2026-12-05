@@ -154,6 +154,32 @@ export default testSuite('relative path', ({ test }) => {
 		).toThrow('File \'./directory\' not found.');
 	});
 
+	test('prefers implicit .json over directory', async () => {
+		await using fixture = await createFixture({
+			'base.json': createTsconfigJson({
+				compilerOptions: {
+					jsx: 'react',
+				},
+			}),
+			'base/tsconfig.json': createTsconfigJson({
+				compilerOptions: {
+					jsx: 'preserve',
+				},
+			}),
+			'tsconfig.json': createTsconfigJson({
+				extends: './base',
+			}),
+			'file.ts': '',
+		});
+
+		const expectedTsconfig = await getTscTsconfig(fixture.path);
+		delete expectedTsconfig.files;
+
+		const tsconfig = parseTsconfig(fixture.getPath('tsconfig.json'));
+
+		expect(tsconfig).toStrictEqual(expectedTsconfig);
+	});
+
 	test('outDir in extends', async () => {
 		await using fixture = await createFixture({
 			'a/dep.json': createTsconfigJson({
