@@ -80,11 +80,14 @@ export const resolveExtendsPath = (
 	}
 
 	if (path.isAbsolute(filePath)) {
-		if (exists(cache, filePath)) {
-			if (stat(cache, filePath)!.isFile()) {
-				return filePath;
-			}
-		} else if (!filePath.endsWith('.json')) {
+		if (
+			exists(cache, filePath)
+			&& stat(cache, filePath)!.isFile()
+		) {
+			return filePath;
+		}
+
+		if (!filePath.endsWith('.json')) {
 			const jsonPath = `${filePath}.json`;
 
 			if (exists(cache, jsonPath)) {
