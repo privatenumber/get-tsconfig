@@ -191,7 +191,8 @@ export const createFilesMatcher = (
 				.replaceAll(/(\/)?\\\*/g, (_, hasSlash) => {
 					const pattern = `(${noPeriodOrSlash}|(\\.(?!min\\.js$))?)*`;
 					if (hasSlash) {
-						return `/${implicitExcludePathRegexPattern}${noPeriodOrSlash}${pattern}`;
+						// Can match nothing, but never a name starting with a period
+						return `/${implicitExcludePathRegexPattern}(${noPeriodOrSlash}${pattern})?`;
 					}
 
 					return pattern;
