@@ -1461,6 +1461,110 @@ export default testSuite('createFilesMatcher', ({ describe }) => {
 		});
 	});
 
+	describe('.json', ({ test }) => {
+		const jsonFiles = {
+			'index.ts': '',
+			'data/a.json': '{}',
+			'data/b.json': '{}',
+			'other.json': '{}',
+		};
+
+		const assertTscJsonMatches = async (
+			tsconfig: TsConfigJsonResolved,
+			expectedFiles: string[],
+		) => {
+			await using fixture = await createFixture({
+				'tsconfig.json': createTsconfigJson(tsconfig),
+				...jsonFiles,
+			});
+
+			const tsconfigPath = fixture.getPath('tsconfig.json');
+			const tsFiles = getTscMatchingFiles(tsconfigPath);
+			expect(tsFiles).toStrictEqual(
+				expectedFiles.map(filePath => slash(fixture.getPath(filePath))).sort(),
+			);
+
+			const matches = createFilesMatcher({
+				config: parseTsconfig(tsconfigPath),
+				path: tsconfigPath,
+			});
+			assertFilesMatch(matches, tsFiles);
+
+			for (const filePath of Object.keys(jsonFiles)) {
+				if (!expectedFiles.includes(filePath)) {
+					expect(matches(fixture.getPath(filePath))).toBe(undefined);
+				}
+			}
+		};
+
+		test('should not match without resolveJsonModule', async () => {
+			await assertTscJsonMatches(
+				{
+					include: ['index.ts', 'data/*.json'],
+				},
+				['index.ts'],
+			);
+		});
+
+		test('should match include ending in .json with resolveJsonModule', async () => {
+			await assertTscJsonMatches(
+				{
+					compilerOptions: {
+						resolveJsonModule: true,
+					},
+					include: ['index.ts', 'data/*.json'],
+				},
+				['index.ts', 'data/a.json', 'data/b.json'],
+			);
+		});
+
+		test('should match include ending in .json with implied resolveJsonModule', async () => {
+			await assertTscJsonMatches(
+				{
+					compilerOptions: {
+						module: 'preserve',
+					},
+					include: ['index.ts', 'other.json'],
+				},
+				['index.ts', 'other.json'],
+			);
+		});
+
+		test('generic include should not match .json', async () => {
+			await assertTscJsonMatches(
+				{
+					compilerOptions: {
+						resolveJsonModule: true,
+					},
+					include: ['**/*'],
+				},
+				['index.ts'],
+			);
+		});
+
+		test('exclude takes precedence over .json include', async () => {
+			await assertTscJsonMatches(
+				{
+					compilerOptions: {
+						resolveJsonModule: true,
+					},
+					include: ['**/*.ts', 'data/*.json'],
+					exclude: ['data/b.json'],
+				},
+				['index.ts', 'data/a.json'],
+			);
+		});
+
+		test('matches .json if explicitly in "files"', async () => {
+			await assertTscJsonMatches(
+				{
+					files: ['other.json'],
+				},
+				['other.json'],
+			);
+		});
+	});
+
 	describe('extends', ({ test }) => {
 		test('must be resolved', async () => {
 			expect(
