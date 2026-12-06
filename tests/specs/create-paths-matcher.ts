@@ -82,6 +82,33 @@ export default testSuite('paths', ({ describe, test }) => {
 			expect(() => createPathsMatcher(tsconfig!)).toThrow(errorMessage);
 		});
 
+		test('null baseUrl nor relative paths', async () => {
+			await using fixture = await createFixture({
+				'tsconfig.json': JSON.stringify({
+					compilerOptions: {
+						baseUrl: null,
+						paths: {
+							'@': ['src'],
+						},
+					},
+				}),
+			});
+
+			let throwsError = false;
+			const errorMessage = 'Non-relative paths are not allowed when \'baseUrl\' is not set. Did you forget a leading \'./\'?';
+			try {
+				await getTscResolution('@', fixture.path);
+			} catch (error) {
+				throwsError = true;
+				expect((error as ExecaError).stdout).toMatch(errorMessage);
+			}
+			expect(throwsError).toBe(true);
+
+			const tsconfig = getTsconfig(fixture.path);
+			expect(tsconfig).not.toBeNull();
+			expect(() => createPathsMatcher(tsconfig!)).toThrow(errorMessage);
+		});
+
 		test('multiple * in pattern', async () => {
 			await using fixture = await createFixture({
 				'tsconfig.json': createTsconfigJson({
@@ -240,6 +267,83 @@ export default testSuite('paths', ({ describe, test }) => {
 			expect(matcher('exactMatch')).toStrictEqual([
 				resolvedAttempts[0].filePath.slice(0, -3),
 			]);
+		});
+
+		/**
+		 * A `null` option clears the inherited value. TypeScript drops it, so there is
+		 * no baseUrl fallback
+		 *
+		 * https://github.com/microsoft/TypeScript/blob/c63de15a992d37f0d6cec03ac7631872838602cb/src/compiler/commandLineParser.ts#L3794
+		 */
+		const nullCases = [
+			{
+				name: 'null clears an inherited baseUrl',
+				compilerOptions: {
+					baseUrl: null,
+					paths: { '@/*': ['./src/*'] },
+				},
+			},
+			{
+				name: 'null baseUrl and null paths',
+				compilerOptions: {
+					baseUrl: null,
+					paths: null,
+				},
+			},
+			{
+				name: 'null paths keeps the inherited baseUrl',
+				compilerOptions: { paths: null },
+			},
+		];
+
+		for (const { name, compilerOptions } of nullCases) {
+			test(name, async () => {
+				await using fixture = await createFixture({
+					'some-dir/tsconfig.json': createTsconfigJson({
+						compilerOptions: {
+							baseUrl: '..',
+							paths: { '@/*': ['lib/*'] },
+						},
+					}),
+					'tsconfig.json': JSON.stringify({
+						extends: './some-dir/tsconfig.json',
+						compilerOptions: {
+							...compilerOptions,
+							moduleResolution: 'node10',
+							noLib: true,
+						},
+					}),
+				});
+
+				const tsconfig = getTsconfig(fixture.path);
+				expect(tsconfig).not.toBeNull();
+
+				const matcher = createPathsMatcher(tsconfig!);
+				const specifiers = ['react', '@/a'];
+				const tscCandidates = await getTscPathsCandidates(specifiers, fixture.path);
+				const candidates = specifiers.map(specifier => matcher?.(specifier) ?? []);
+				expect(candidates).toStrictEqual(tscCandidates);
+			});
+		}
+
+		test('no baseUrl only tries paths', async () => {
+			await using fixture = await createFixture({
+				'tsconfig.json': createTsconfigJson({
+					compilerOptions: {
+						paths: { '@/*': ['./src/*'] },
+						moduleResolution: 'node10',
+						noLib: true,
+					},
+				}),
+			});
+
+			const tsconfig = getTsconfig(fixture.path);
+			expect(tsconfig).not.toBeNull();
+
+			const matcher = createPathsMatcher(tsconfig!)!;
+			const specifiers = ['react', '@/a'];
+			const tscCandidates = await getTscPathsCandidates(specifiers, fixture.path);
+			expect(specifiers.map(specifier => matcher(specifier))).toStrictEqual(tscCandidates);
 		});
 	});
 
