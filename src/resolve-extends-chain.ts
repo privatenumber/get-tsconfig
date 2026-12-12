@@ -116,6 +116,9 @@ const compilerFieldsWithConfigDir = [
  * defaults for the given TypeScript version (e.g. `'6.0.0'`). Must be a
  * literal version string; this lower-level API does not accept `'auto'` —
  * detection is the caller's responsibility (see `readTsconfig`).
+ * @param options.compilerOptions - Compiler options merged over the root
+ * config before implied options and version defaults are filled in, the
+ * way `tsc` applies command-line options on top of a tsconfig.
  * @returns The resolved tsconfig with path and fully merged config.
  */
 export const resolveExtendsChain = (
@@ -126,7 +129,27 @@ export const resolveExtendsChain = (
 		throw new Error('Chain must not be empty');
 	}
 
-	const { typescriptVersion } = options;
+	const { typescriptVersion, compilerOptions: compilerOptionsOverride } = options;
+
+	if (compilerOptionsOverride) {
+		// Merge over a copy of the root config so the caller's chain (which
+		// may be cached) is not mutated, and so normalization and version
+		// defaults see the overridden values as explicitly set.
+		const [rootEntry, ...rest] = chain;
+		chain = [
+			{
+				...rootEntry,
+				config: {
+					...rootEntry.config,
+					compilerOptions: {
+						...rootEntry.config.compilerOptions,
+						...compilerOptionsOverride,
+					},
+				},
+			},
+			...rest,
+		];
+	}
 
 	const lookup = new Map(chain.map(entry => [entry.path, entry]));
 	const resolvedCache = new Map<string, TsconfigJsonResolved>();

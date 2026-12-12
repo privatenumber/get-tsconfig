@@ -55,7 +55,19 @@ type TsconfigSearchOptions = {
 };
 
 export type FindTsconfigOptions = TsconfigSearchOptions;
-export type GetTsconfigOptions = TsconfigSearchOptions & {
+
+/**
+ * Compiler options merged over the root config before implied options
+ * and version defaults are filled in — the way `tsc` applies command-line
+ * options on top of a tsconfig. For example, `{ strict: false }` also
+ * turns off the strict-family flags that `strict: true` would imply,
+ * instead of leaving them explicitly set.
+ */
+type CompilerOptionsOverride = {
+	compilerOptions?: TsConfigJson.CompilerOptions;
+};
+
+export type GetTsconfigOptions = TsconfigSearchOptions & CompilerOptionsOverride & {
 	typescriptVersion?: TypeScriptVersionOption;
 };
 
@@ -63,11 +75,11 @@ type TsconfigCacheOptions = {
 	cache?: TsconfigCache;
 };
 
-export type ReadTsconfigOptions = TsconfigCacheOptions & {
+export type ReadTsconfigOptions = TsconfigCacheOptions & CompilerOptionsOverride & {
 	typescriptVersion?: TypeScriptVersionOption;
 };
 
-export type ResolveExtendsChainOptions = {
+export type ResolveExtendsChainOptions = CompilerOptionsOverride & {
 	typescriptVersion?: TypeScriptVersionOption;
 };
 

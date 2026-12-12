@@ -115,6 +115,9 @@ export const getExtendsChain = (
  * `node_modules/typescript` (or the Yarn Berry pnp API) from the tsconfig's
  * directory. Pass an explicit version string (`'5.9.0'`, `'6.0.0'`) to pin,
  * or `false` to skip version-aware defaults entirely.
+ * @param options.compilerOptions - Compiler options merged over the root
+ * config before implied options and version defaults are filled in, the
+ * way `tsc` applies command-line options on top of a tsconfig.
  * @returns The resolved absolute path and config.
  * @throws If the file cannot be read, contains invalid JSON, has circular
  * `extends`, or references a missing `extends` target.
@@ -123,7 +126,7 @@ export const readTsconfig = (
 	tsconfigPath: string,
 	options: ReadTsconfigOptions = {},
 ): TsconfigResult => {
-	const { cache = new Map(), typescriptVersion = 'auto' } = options;
+	const { cache = new Map(), typescriptVersion = 'auto', compilerOptions } = options;
 	const chain = getExtendsChain(tsconfigPath, { cache });
 
 	let resolvedVersion: string | undefined;
@@ -133,5 +136,8 @@ export const readTsconfig = (
 		resolvedVersion = typescriptVersion;
 	}
 
-	return resolveExtendsChain(chain, { typescriptVersion: resolvedVersion });
+	return resolveExtendsChain(chain, {
+		typescriptVersion: resolvedVersion,
+		compilerOptions,
+	});
 };

@@ -92,6 +92,7 @@ type GetTsconfigOptions = {
     cache?: Map<string, unknown>
     includes?: boolean // default: false
     typescriptVersion?: 'auto' | string | false // default: 'auto'
+    compilerOptions?: TsconfigJson.CompilerOptions
 }
 ```
 
@@ -99,6 +100,7 @@ type GetTsconfigOptions = {
 - **cache**: snapshot cache for fs operations. Reusing after filesystem changes can return stale results.
 - **includes**: when `true`, validates the file is a root file (matched by `include`/`files` globs, not excluded) before accepting the tsconfig. Matches VS Code's Language Server behavior. Default matches `tsc` CLI behavior (nearest tsconfig). Note: this checks glob matching only — a file can still be part of a TypeScript program via transitive imports even if not matched by `include`.
 - **typescriptVersion**: applies unconditional compiler-option defaults from the target TypeScript version. Default `'auto'` detects the installed version; pass an explicit version string to pin, or `false` to disable. See [TypeScript version-aware defaults](#typescript-version-aware-defaults).
+- **compilerOptions**: compiler options merged over the root config before implied options and version defaults are filled in, the way `tsc` applies command-line options on top of a tsconfig. For example, `{ strict: false }` also turns off the strict-family flags that `strict: true` would imply.
 
 #### Example
 
@@ -136,10 +138,12 @@ Reads and resolves a tsconfig at a known path. Used internally by `getTsconfig`.
 type ReadTsconfigOptions = {
     cache?: Map<string, unknown>
     typescriptVersion?: 'auto' | string | false // default: 'auto'
+    compilerOptions?: TsconfigJson.CompilerOptions
 }
 ```
 
 - **typescriptVersion**: applies unconditional compiler-option defaults from the target TypeScript version. Default `'auto'` detects the installed version; pass an explicit version string to pin, or `false` to disable. See [TypeScript version-aware defaults](#typescript-version-aware-defaults).
+- **compilerOptions**: compiler options merged over the root config before implied options and version defaults are filled in, the way `tsc` applies command-line options on top of a tsconfig.
 
 ```ts
 import { readTsconfig } from 'get-tsconfig'

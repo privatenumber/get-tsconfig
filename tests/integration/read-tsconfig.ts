@@ -340,4 +340,19 @@ describe('parses tsconfig', () => {
 
 		expect(expectedTsconfig).toStrictEqual(parsedTsconfigCached.config);
 	});
+
+	test('compilerOptions override applies before implied options', async () => {
+		await using fixture = await createFixture({
+			'tsconfig.json': createTsconfigJson({
+				compilerOptions: { strict: true },
+			}),
+		});
+
+		const { config } = readTsconfig(fixture.getPath('tsconfig.json'), {
+			compilerOptions: { strict: false },
+			typescriptVersion: false,
+		});
+		expect(config.compilerOptions!.strict).toBe(false);
+		expect(config.compilerOptions!.strictNullChecks).toBeUndefined();
+	});
 });

@@ -869,4 +869,48 @@ describe('resolveExtendsChain', () => {
 			]);
 		});
 	});
+
+	describe('compilerOptions override', () => {
+		test('strict: false override does not leave strict-family flags set', () => {
+			const result = resolveExtendsChain(
+				[
+					entry(tsconfigPath, {
+						compilerOptions: { strict: true },
+					}),
+				],
+				{ compilerOptions: { strict: false } },
+			);
+			expect(result.config.compilerOptions!.strict).toBe(false);
+			expect(result.config.compilerOptions!.strictNullChecks).toBeUndefined();
+			expect(result.config.compilerOptions!.noImplicitAny).toBeUndefined();
+		});
+
+		test('override wins over inherited options and version defaults', () => {
+			const parentPath = `${projectDir}/base.json`;
+			const result = resolveExtendsChain(
+				[
+					entry(tsconfigPath, { extends: parentPath }),
+					entry(parentPath, {
+						compilerOptions: { strict: true },
+					}),
+				],
+				{
+					compilerOptions: { strict: false },
+					typescriptVersion: '6.0.0',
+				},
+			);
+			expect(result.config.compilerOptions!.strict).toBe(false);
+			expect(result.config.compilerOptions!.strictNullChecks).toBeUndefined();
+		});
+
+		test('does not mutate the input chain', () => {
+			const root = entry(tsconfigPath, {
+				compilerOptions: { strict: true },
+			});
+			resolveExtendsChain([root], {
+				compilerOptions: { strict: false },
+			});
+			expect(root.config.compilerOptions!.strict).toBe(true);
+		});
+	});
 });

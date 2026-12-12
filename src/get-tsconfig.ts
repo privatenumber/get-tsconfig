@@ -5,6 +5,7 @@ import { tryStat } from './utils/fs-cached.js';
 import { readTsconfig } from './read-tsconfig.js';
 import { isFileIncluded } from './files-matcher.js';
 import type {
+	TsconfigJson,
 	TsconfigResult,
 	TsconfigCache,
 	FindTsconfigOptions,
@@ -17,6 +18,7 @@ const findConfigApplicable = (
 	configName: string,
 	cache: TsconfigCache,
 	typescriptVersion: TypeScriptVersionOption | undefined,
+	compilerOptions?: TsconfigJson.CompilerOptions,
 ) => {
 	const resolvedFilePath = path.resolve(searchPath);
 	let currentPath = slash(searchPath);
@@ -31,6 +33,7 @@ const findConfigApplicable = (
 		const result = readTsconfig(absoluteConfigFile, {
 			cache,
 			typescriptVersion,
+			compilerOptions,
 		});
 		if (isFileIncluded(result, resolvedFilePath)) {
 			return result;
@@ -117,6 +120,9 @@ export const findTsconfig = (
  * Default `'auto'` detects `node_modules/typescript` (or the Yarn Berry pnp API)
  * from the tsconfig's directory. Pass an explicit version string (`'5.9.0'`,
  * `'6.0.0'`) to pin, or `false` to skip version-aware defaults entirely.
+ * @param options.compilerOptions Compiler options merged over the root
+ * config before implied options and version defaults are filled in, the
+ * way `tsc` applies command-line options on top of a tsconfig.
  * @returns The resolved tsconfig, or `undefined` if no config file was found.
  * @throws If a config file is found but cannot be parsed — invalid JSON,
  * circular `extends`, or missing `extends` target.
@@ -130,6 +136,7 @@ export const getTsconfig = (
 		cache = new Map(),
 		includes = false,
 		typescriptVersion = 'auto',
+		compilerOptions,
 	} = options;
 
 	if (!includes) {
@@ -144,8 +151,9 @@ export const getTsconfig = (
 		return readTsconfig(configFile, {
 			cache,
 			typescriptVersion,
+			compilerOptions,
 		});
 	}
 
-	return findConfigApplicable(searchPath, configName, cache, typescriptVersion);
+	return findConfigApplicable(searchPath, configName, cache, typescriptVersion, compilerOptions);
 };
