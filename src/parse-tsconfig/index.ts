@@ -179,6 +179,23 @@ const outputFields = [
 	'declarationDir',
 ] as const;
 
+/**
+ * The synthesized default `exclude` is a file spec, so an output directory
+ * containing a parent directory after a recursive wildcard must be normalized
+ * first. As a spec, TypeScript would drop it instead of excluding the output
+ */
+const normalizeOutputDirectoryForExclude = (outputPath: string) => {
+	const slashedPath = slash(outputPath);
+	const segments = slashedPath.split('/');
+	const recursiveWildcardIndex = segments.indexOf('**');
+	return (
+		recursiveWildcardIndex !== -1
+		&& segments.slice(recursiveWildcardIndex + 1).includes('..')
+			? path.posix.normalize(slashedPath)
+			: outputPath
+	);
+};
+
 const _parseTsconfig = (
 	tsconfigPath: string,
 	cache?: Cache<string>,
@@ -288,7 +305,8 @@ const _parseTsconfig = (
 				if (!isExtendedConfig && !Array.isArray(config.exclude)) {
 					config.exclude = outputFields
 						.map(field => compilerOptions[field])
-						.filter(Boolean) as string[];
+						.filter(Boolean)
+						.map(outputDirectory => normalizeOutputDirectoryForExclude(outputDirectory as string));
 				}
 
 				if (!outputPath.startsWith(configDirPlaceholder)) {
