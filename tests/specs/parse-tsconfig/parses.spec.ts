@@ -407,6 +407,20 @@ export default testSuite('parses tsconfig', ({ describe, test }) => {
 			expect(parsedTsconfig.exclude).toStrictEqual(['dist']);
 		});
 
+		test('normalizes an outDir with a parent directory after a recursive wildcard', async () => {
+			await using fixture = await createFixture({
+				'file.ts': '',
+				'tsconfig.json': createTsconfigJson({
+					compilerOptions: {
+						outDir: '**/../dist',
+					},
+				}),
+			});
+
+			const parsedTsconfig = parseTsconfig(fixture.getPath('tsconfig.json'));
+			expect(parsedTsconfig.exclude).toStrictEqual(['dist']);
+		});
+
 		test('adds the overriding outDir, not the inherited one', async () => {
 			await using fixture = await createFixture({
 				'file.ts': '',
