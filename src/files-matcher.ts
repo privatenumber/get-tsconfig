@@ -97,6 +97,20 @@ const trailingSlashes = /(?<=[^/])\/+$/;
  */
 const endsInRecursiveWildcard = /(?:^|\/)\*\*$/;
 
+/**
+ * TypeScript drops a file spec with a parent directory (`..`) after a recursive
+ * directory wildcard (`**`), reporting TS5065. The check runs on the spec as
+ * written, because resolving it first would collapse the spec to `a.ts`
+ */
+const hasParentDirectoryAfterRecursiveWildcard = (fileSpec: string) => {
+	const segments = fileSpec.replaceAll('\\', '/').split('/');
+	const recursiveWildcardIndex = segments.indexOf('**');
+	return (
+		recursiveWildcardIndex !== -1
+		&& segments.slice(recursiveWildcardIndex + 1).includes('..')
+	);
+};
+
 // TypeScript preserves dotted capital I when canonicalizing case-insensitive paths.
 const fileNameLowerCasePattern = /[^\u0130\u0131\u00DFa-z0-9\\/:\-_. ]+/g;
 
@@ -147,7 +161,10 @@ export const createFilesMatcher = (
 	 * Match entire directory for `exclude`
 	 * https://github.com/microsoft/TypeScript/blob/acf854b636e0b8e5a12c3f9951d4edfa0fa73bcd/src/compiler/utilities.ts#L8135
 	 */
-	const excludeSpec = exclude || getDefaultExcludeSpec(compilerOptions);
+	// Only explicit specs are dropped; the default exclude comes from output directories
+	const excludeSpec = exclude
+		? exclude.filter(filePath => !hasParentDirectoryAfterRecursiveWildcard(filePath))
+		: getDefaultExcludeSpec(compilerOptions);
 	const excludePatterns = excludeSpec
 		.map((filePath) => {
 			const projectFilePath = resolvePattern(filePath);
@@ -171,7 +188,10 @@ export const createFilesMatcher = (
 	// https://github.com/microsoft/TypeScript/blob/acf854b636e0b8e5a12c3f9951d4edfa0fa73bcd/src/compiler/commandLineParser.ts#LL3020C29-L3020C47
 	const includeSpec = (files || include) ? include : [matchAllGlob];
 	const validIncludeSpec = includeSpec?.filter(
-		filePath => !endsInRecursiveWildcard.test(resolvePattern(filePath)),
+		filePath => (
+			!endsInRecursiveWildcard.test(resolvePattern(filePath))
+			&& !hasParentDirectoryAfterRecursiveWildcard(filePath)
+		),
 	);
 	const includePatterns = validIncludeSpec
 		? validIncludeSpec.map((filePath) => {
