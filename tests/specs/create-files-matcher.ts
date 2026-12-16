@@ -412,6 +412,39 @@ export default testSuite('createFilesMatcher', ({ describe }) => {
 			)).toBe(undefined);
 		});
 
+		test('parent directory after recursive wildcard is dropped', async () => {
+			// TypeScript reports TS5065 and drops these specs, in both include and exclude
+			const includeConfig: TsConfigJsonResolved = {
+				include: ['**/../a.ts', 'src/**/nested/../b.ts'],
+			};
+			const excludeConfig: TsConfigJsonResolved = {
+				include: ['**/*'],
+				exclude: ['**/../a.ts'],
+			};
+
+			await using fixture = await createFixture({
+				'tsconfig.json': createTsconfigJson(includeConfig),
+				'a.ts': '',
+				'src/b.ts': '',
+			});
+
+			const tsconfigPath = fixture.getPath('tsconfig.json');
+			expect(getTscMatchingFiles(tsconfigPath).length).toBe(0);
+
+			const includeMatches = createFilesMatcher({
+				config: includeConfig,
+				path: tsconfigPath,
+			});
+			expect(includeMatches(fixture.getPath('a.ts'))).toBe(undefined);
+			expect(includeMatches(fixture.getPath('src/b.ts'))).toBe(undefined);
+
+			const excludeMatches = createFilesMatcher({
+				config: excludeConfig,
+				path: tsconfigPath,
+			});
+			expect(excludeMatches(fixture.getPath('a.ts'))).toBe(excludeConfig);
+		});
+
 		test('include matches nested directories', async () => {
 			const tsconfig: TsConfigJsonResolved = {
 				include: ['dir-a'],
