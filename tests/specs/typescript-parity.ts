@@ -205,12 +205,6 @@ const fileSelectionConfigs: TsConfigJson[] = [
  * an entry that no longer differs fails the test.
  */
 const knownDifferences = [
-	// TypeScript drops a spec with `..` after `**` (TS5065)
-	'include: **/../a.ts (local): adds a.ts',
-	'exclude: **/../a.ts (local): misses a.ts',
-	'include: **/../a.ts (extends from subdirectory): adds configs/a.ts',
-	'exclude: **/../a.ts (extends from subdirectory): misses configs/a.ts',
-
 	// JSON files are never selected by `include`
 	'{"compilerOptions":{"resolveJsonModule":true},"include":["*.json"]}: misses data.json',
 
