@@ -885,6 +885,77 @@ export default testSuite('createFilesMatcher', ({ describe }) => {
 					tsFiles,
 				);
 			});
+
+			test('** inside segment in include is not recursive', async () => {
+				const tsconfig: TsConfigJsonResolved = {
+					include: ['some-dir/**.ts'],
+				};
+
+				await using fixture = await createFixture({
+					'tsconfig.json': createTsconfigJson(tsconfig),
+					'some-dir.ts': '',
+					'some-dir': {
+						'a.ts': '',
+						'nested-dir': {
+							'd.ts': '',
+						},
+					},
+				});
+
+				const tsconfigPath = fixture.getPath('tsconfig.json');
+				const tsFiles = getTscMatchingFiles(tsconfigPath);
+				expect(tsFiles).toStrictEqual([
+					slash(fixture.getPath('some-dir/a.ts')),
+				]);
+
+				const matches = createFilesMatcher({
+					config: tsconfig,
+					path: tsconfigPath,
+				});
+
+				assertFilesMatch(matches, tsFiles);
+				expect(matches(fixture.getPath('some-dir.ts'))).toBe(undefined);
+				expect(matches(fixture.getPath('some-dir/nested-dir/d.ts'))).toBe(undefined);
+			});
+
+			test('** inside segment in exclude is not recursive', async () => {
+				const tsconfig: TsConfigJsonResolved = {
+					include: ['**/*'],
+					exclude: ['some-dir/foo**/bar.ts'],
+				};
+
+				await using fixture = await createFixture({
+					'tsconfig.json': createTsconfigJson(tsconfig),
+					'some-dir': {
+						'foobar.ts': '',
+						foo: {
+							'bar.ts': '',
+							sub: {
+								'bar.ts': '',
+							},
+						},
+						foo123: {
+							'bar.ts': '',
+						},
+					},
+				});
+
+				const tsconfigPath = fixture.getPath('tsconfig.json');
+				const tsFiles = getTscMatchingFiles(tsconfigPath);
+				expect(tsFiles).toStrictEqual([
+					fixture.getPath('some-dir/foo/sub/bar.ts'),
+					fixture.getPath('some-dir/foobar.ts'),
+				].map(slash));
+
+				const matches = createFilesMatcher({
+					config: tsconfig,
+					path: tsconfigPath,
+				});
+
+				assertFilesMatch(matches, tsFiles);
+				expect(matches(fixture.getPath('some-dir/foo/bar.ts'))).toBe(undefined);
+				expect(matches(fixture.getPath('some-dir/foo123/bar.ts'))).toBe(undefined);
+			});
 		});
 	});
 
