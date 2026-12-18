@@ -153,8 +153,8 @@ export const createFilesMatcher = (
 			const projectFilePath = resolvePattern(filePath);
 			const projectFilePathPattern = escapeForRegexp(projectFilePath)
 
-				// Replace **/
-				.replaceAll(String.raw`\*\*/`, '(.+/)?')
+				// Replace /**/
+				.replaceAll(/(?<=\/)\\\*\\\*\//g, '(.+/)?')
 
 				// Replace *
 				.replaceAll(String.raw`\*`, `${anyCharacter}*`)
@@ -184,8 +184,8 @@ export const createFilesMatcher = (
 
 			const projectFilePathPattern = escapeForRegexp(projectFilePath)
 
-				// Replace /**
-				.replaceAll(String.raw`/\*\*`, `(/${implicitExcludePathRegexPattern}${noPeriodOrSlash}${anyCharacter}*)*?`)
+				// Replace /**/
+				.replaceAll(/\/\\\*\\\*(?=\/)/g, `(/${implicitExcludePathRegexPattern}${noPeriodOrSlash}${anyCharacter}*)*?`)
 
 				// Replace *
 				.replaceAll(/(\/)?\\\*/g, (_, hasSlash) => {
