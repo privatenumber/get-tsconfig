@@ -211,9 +211,6 @@ const knownDifferences = [
 	'include: **/../a.ts (extends from subdirectory): adds configs/a.ts',
 	'exclude: **/../a.ts (extends from subdirectory): misses configs/a.ts',
 
-	// JSON files are never selected by `include`
-	'{"compilerOptions":{"resolveJsonModule":true},"include":["*.json"]}: misses data.json',
-
 	// TypeScript drops `a.js` when `a.ts` exists. The matcher does not read the filesystem
 	'{"compilerOptions":{"allowJs":true},"include":["priority"]}: adds priority/a.js',
 
