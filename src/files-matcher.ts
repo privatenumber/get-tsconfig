@@ -213,6 +213,14 @@ export const createFilesMatcher = (
 		})
 		: undefined;
 
+	/**
+	 * With resolveJsonModule, a .json file is only included by a spec that ends in .json
+	 * https://github.com/microsoft/TypeScript/blob/c63de15a992d37f0d6cec03ac7631872838602cb/src/compiler/commandLineParser.ts#L3938-L3952
+	 */
+	const jsonIncludePatterns = compilerOptions?.resolveJsonModule
+		? includePatterns?.filter((_, index) => validIncludeSpec?.[index]?.endsWith('.json'))
+		: undefined;
+
 	return (
 		filePath: string,
 	) => {
@@ -228,10 +236,12 @@ export const createFilesMatcher = (
 			return config;
 		}
 
+		const isJsonFile = filePath.endsWith('.json');
+
 		if (
 
 			// Invalid extension (case sensitive)
-			!extensions.some(extension => filePath.endsWith(extension))
+			(!isJsonFile && !extensions.some(extension => filePath.endsWith(extension)))
 
 			// Matches exclude
 			|| excludePatterns.some(pattern => pattern.test(filePath))
@@ -239,9 +249,10 @@ export const createFilesMatcher = (
 			return;
 		}
 
+		const patterns = isJsonFile ? jsonIncludePatterns : includePatterns;
 		if (
-			includePatterns
-			&& includePatterns.some(pattern => pattern.test(filePath))
+			patterns
+			&& patterns.some(pattern => pattern.test(filePath))
 		) {
 			return config;
 		}
