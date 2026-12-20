@@ -70,4 +70,30 @@ export default testSuite('absolute path', ({ test }) => {
 
 		expect(expectedTsconfig).toStrictEqual(tsconfig);
 	});
+
+	test('prefers implicit .json over directory', async () => {
+		await using fixture = await createFixture({
+			'base.json': createTsconfigJson({
+				compilerOptions: {
+					jsx: 'react',
+				},
+			}),
+			'base/tsconfig.json': createTsconfigJson({
+				compilerOptions: {
+					jsx: 'preserve',
+				},
+			}),
+			'tsconfig.json': ({ getPath }) => createTsconfigJson({
+				extends: getPath('base'),
+			}),
+			'file.ts': '',
+		});
+
+		const expectedTsconfig = await getTscTsconfig(fixture.path);
+		delete expectedTsconfig.files;
+
+		const tsconfig = parseTsconfig(fixture.getPath('tsconfig.json'));
+
+		expect(tsconfig).toStrictEqual(expectedTsconfig);
+	});
 });
