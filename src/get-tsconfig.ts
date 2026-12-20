@@ -11,7 +11,7 @@ const findConfigApplicable = (
 	cache: Cache,
 ) => {
 	const resolvedFilePath = path.resolve(searchPath);
-	let currentPath = slash(searchPath);
+	let currentPath = slash(resolvedFilePath);
 
 	while (true) {
 		const configFile = findUp(currentPath, configName, cache);
@@ -60,7 +60,7 @@ export const findTsconfig = (
 ): string | undefined => {
 	if (!includes) {
 		return findUp(
-			slash(searchPath),
+			slash(path.resolve(searchPath)),
 			configName,
 			cache,
 		);

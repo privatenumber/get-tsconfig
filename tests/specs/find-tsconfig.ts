@@ -19,6 +19,11 @@ export default testSuite('findTsconfig', ({ test, describe }) => {
 		expect(tsconfigPath).toBe(slash(path.join(process.cwd(), 'tsconfig.json')));
 	});
 
+	test('from relative path', () => {
+		const tsconfigPath = findTsconfig('src');
+		expect(tsconfigPath).toBe(slash(path.join(process.cwd(), 'tsconfig.json')));
+	});
+
 	test('from directory path', async () => {
 		await using fixture = await createFixture({
 			'tsconfig.json': tsconfigJson,
