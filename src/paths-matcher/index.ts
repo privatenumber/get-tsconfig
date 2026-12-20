@@ -57,8 +57,10 @@ export const createPathsMatcher = (
 		return null;
 	}
 
-	// An empty baseUrl is set: TypeScript resolves it to the config's directory
-	const { baseUrl, paths } = compilerOptions;
+	// An empty baseUrl is set: TypeScript resolves it to the config's directory.
+	// A null baseUrl clears an inherited one, and TypeScript drops it
+	const { paths } = compilerOptions;
+	const baseUrl = compilerOptions.baseUrl ?? undefined;
 	if (baseUrl === undefined && !paths) {
 		return null;
 	}
