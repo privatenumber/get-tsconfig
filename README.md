@@ -4,7 +4,7 @@
 <h1 align="center">
 	<sup>get-tsconfig</sup>
 	<br>
-	<a href="https://npm.im/get-tsconfig"><img src="https://badgen.net/npm/v/get-tsconfig"></a> <a href="https://npm.im/get-tsconfig"><img src="https://badgen.net/npm/dm/get-tsconfig"></a>
+	<a href="https://npm.im/get-tsconfig"><img src="https://badgen.net/npm/v/get-tsconfig"></a> <a href="https://npm.im/get-tsconfig"><img src="https://badgen.net/npm/dm/get-tsconfig"></a> <a href="https://socket.dev/npm/package/get-tsconfig"><img src="https://badge.socket.dev/npm/package/get-tsconfig" alt="Socket Badge"/></a>
 </h1>
 
 Find and parse `tsconfig.json` files.
