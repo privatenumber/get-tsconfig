@@ -37,7 +37,7 @@ const resolveFromPackageJsonPath = (
 		&& packageJson.exports
 	) {
 		try {
-			const [resolvedExport] = resolveExports(packageJson.exports, subpath, ['require', 'types']);
+			const [resolvedExport] = resolveExports(packageJson.exports, subpath, ['require', 'types', 'node']);
 			resolvedPath = resolvedExport;
 		} catch {
 			// Block
