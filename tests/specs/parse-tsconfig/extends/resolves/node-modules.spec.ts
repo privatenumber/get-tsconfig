@@ -799,6 +799,188 @@ export default testSuite('node_modules', ({ describe, test }) => {
 				expect(expectedTsconfig).toStrictEqual(tsconfig);
 			});
 
+			test('node', async () => {
+				await using fixture = await createFixture({
+					'node_modules/dep': {
+						'package.json': createPackageJson({
+							exports: {
+								node: './some-config.json',
+							},
+						}),
+						'some-config.json': createTsconfigJson({
+							compilerOptions: {
+								strict: true,
+								jsx: 'react',
+							},
+						}),
+
+						// should be ignored
+						'tsconfig.json': createTsconfigJson({
+							compilerOptions: {
+								jsx: 'preserve',
+							},
+						}),
+					},
+					'tsconfig.json': createTsconfigJson({
+						extends: 'dep',
+					}),
+					'file.ts': '',
+				});
+
+				const expectedTsconfig = await getTscTsconfig(fixture.path);
+				delete expectedTsconfig.files;
+
+				const tsconfig = parseTsconfig(fixture.getPath('tsconfig.json'));
+
+				expect(tsconfig).toStrictEqual(expectedTsconfig);
+			});
+
+			test('prefers node over default', async () => {
+				await using fixture = await createFixture({
+					'node_modules/dep': {
+						'package.json': createPackageJson({
+							exports: {
+								node: './node-config.json',
+								default: './default-config.json',
+							},
+						}),
+						'node-config.json': createTsconfigJson({
+							compilerOptions: {
+								strict: true,
+								jsx: 'react',
+							},
+						}),
+						'default-config.json': createTsconfigJson({
+							compilerOptions: {
+								jsx: 'preserve',
+							},
+						}),
+					},
+					'tsconfig.json': createTsconfigJson({
+						extends: 'dep',
+					}),
+					'file.ts': '',
+				});
+
+				const expectedTsconfig = await getTscTsconfig(fixture.path);
+				delete expectedTsconfig.files;
+
+				const tsconfig = parseTsconfig(fixture.getPath('tsconfig.json'));
+
+				expect(tsconfig).toStrictEqual(expectedTsconfig);
+			});
+
+			test('nested node condition on subpath', async () => {
+				await using fixture = await createFixture({
+					'node_modules/dep': {
+						'package.json': createPackageJson({
+							exports: {
+								'./config': {
+									import: './esm-config.json',
+									node: {
+										require: './node-config.json',
+									},
+								},
+							},
+						}),
+						'esm-config.json': createTsconfigJson({
+							compilerOptions: {
+								jsx: 'preserve',
+							},
+						}),
+						'node-config.json': createTsconfigJson({
+							compilerOptions: {
+								strict: true,
+								jsx: 'react',
+							},
+						}),
+					},
+					'tsconfig.json': createTsconfigJson({
+						extends: 'dep/config',
+					}),
+					'file.ts': '',
+				});
+
+				const expectedTsconfig = await getTscTsconfig(fixture.path);
+				delete expectedTsconfig.files;
+
+				const tsconfig = parseTsconfig(fixture.getPath('tsconfig.json'));
+
+				expect(tsconfig).toStrictEqual(expectedTsconfig);
+			});
+
+			test('respects condition order before node', async () => {
+				await using fixture = await createFixture({
+					'node_modules/dep': {
+						'package.json': createPackageJson({
+							exports: {
+								default: './default-config.json',
+								node: './node-config.json',
+							},
+						}),
+						'default-config.json': createTsconfigJson({
+							compilerOptions: {
+								jsx: 'preserve',
+							},
+						}),
+						'node-config.json': createTsconfigJson({
+							compilerOptions: {
+								strict: true,
+								jsx: 'react',
+							},
+						}),
+					},
+					'tsconfig.json': createTsconfigJson({
+						extends: 'dep',
+					}),
+					'file.ts': '',
+				});
+
+				const expectedTsconfig = await getTscTsconfig(fixture.path);
+				delete expectedTsconfig.files;
+
+				const tsconfig = parseTsconfig(fixture.getPath('tsconfig.json'));
+
+				expect(tsconfig).toStrictEqual(expectedTsconfig);
+			});
+
+			test('import condition should fail', async () => {
+				await using fixture = await createFixture({
+					'node_modules/dep': {
+						'package.json': createPackageJson({
+							exports: {
+								import: './some-config.json',
+							},
+						}),
+						'some-config.json': createTsconfigJson({
+							compilerOptions: {
+								strict: true,
+								jsx: 'react',
+							},
+						}),
+
+						// should be ignored
+						'tsconfig.json': createTsconfigJson({
+							compilerOptions: {
+								jsx: 'preserve',
+							},
+						}),
+					},
+					'tsconfig.json': createTsconfigJson({
+						extends: 'dep',
+					}),
+					'file.ts': '',
+				});
+
+				const errorMessage = 'File \'dep\' not found.';
+				await expect(
+					getTscTsconfig(fixture.path),
+				).rejects.toThrow(errorMessage);
+				expect(
+					() => parseTsconfig(fixture.getPath('tsconfig.json')),
+				).toThrow(errorMessage);
+			});
+
 			test('missing condition should fail', async () => {
 				await using fixture = await createFixture({
 					'node_modules/dep': {
