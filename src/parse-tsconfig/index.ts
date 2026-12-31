@@ -90,7 +90,7 @@ const resolveExtends = (
 	const { compilerOptions } = extendsConfig;
 	if (compilerOptions) {
 		const { baseUrl } = compilerOptions;
-		if (baseUrl && !baseUrl.startsWith(configDirPlaceholder)) {
+		if (typeof baseUrl === 'string' && !baseUrl.startsWith(configDirPlaceholder)) {
 			compilerOptions.baseUrl = resolveAndRelativize(
 				fromDirectoryPath,
 				extendsDirectoryPath,
