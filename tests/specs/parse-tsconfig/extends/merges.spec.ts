@@ -3,7 +3,7 @@ import { testSuite, expect } from 'manten';
 import { createFixture } from 'fs-fixture';
 import { createTsconfigJson } from '../../../utils/fixture-helpers.js';
 import { getTscTsconfig } from '../../../utils/typescript-helpers.js';
-import { parseTsconfig } from '#get-tsconfig';
+import { createPathsMatcher, parseTsconfig } from '#get-tsconfig';
 
 export default testSuite('merges', ({ describe, test }) => {
 	for (const property of ['rootDirs', 'typeRoots'] as const) {
@@ -431,6 +431,45 @@ export default testSuite('merges', ({ describe, test }) => {
 
 			const tsconfig = parseTsconfig(fixture.getPath('tsconfig.json'));
 			expect(tsconfig).toStrictEqual(expectedTsconfig);
+		});
+
+		test('resolves an empty inherited baseUrl relative to its declaring config', async () => {
+			await using fixture = await createFixture({
+				'shared/tsconfig.json': createTsconfigJson({
+					compilerOptions: { baseUrl: '' },
+				}),
+				'shared/model.ts': '',
+				'app/tsconfig.json': createTsconfigJson({
+					extends: '../shared/tsconfig.json',
+				}),
+				'app/index.ts': '',
+			});
+
+			const tsconfigPath = fixture.getPath('app/tsconfig.json');
+			const tsconfig = parseTsconfig(tsconfigPath);
+			const expectedTsconfig = await getTscTsconfig(fixture.getPath('app'));
+			delete expectedTsconfig.files;
+			expect(tsconfig).toStrictEqual(expectedTsconfig);
+
+			const matchInherited = createPathsMatcher({
+				path: tsconfigPath,
+				config: tsconfig,
+			});
+			expect(matchInherited?.('model')).toStrictEqual([
+				fixture.getPath('shared/model').replaceAll('\\', '/'),
+			]);
+
+			await writeFile(tsconfigPath, createTsconfigJson({
+				extends: '../shared/tsconfig.json',
+				compilerOptions: { baseUrl: '' },
+			}));
+			const matchOwn = createPathsMatcher({
+				path: tsconfigPath,
+				config: parseTsconfig(tsconfigPath),
+			});
+			expect(matchOwn?.('model')).toStrictEqual([
+				fixture.getPath('app/model').replaceAll('\\', '/'),
+			]);
 		});
 
 		test('resolves parent baseUrl path', async () => {
