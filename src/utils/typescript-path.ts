@@ -99,7 +99,21 @@ export const resolvePath = (base: string, path: string) => {
 		return normalizeRootedPath(slashedBase);
 	}
 
+	// Drop a leading `./`, as in most `paths` substitutions, so the path can skip normalization.
+	// Keep it where it changes the result: a `//` in the base can make it part of the root, `/`
+	// or `.` after it changes the segments, and a trailing `//` stays only if other changes are made
+	const relativePath = (
+		slashedPath.startsWith('./')
+		&& !slashedBase.includes('//')
+		&& slashedPath.length > 2
+		&& slashedPath[2] !== '/'
+		&& slashedPath[2] !== '.'
+		&& !slashedPath.endsWith('//')
+	)
+		? slashedPath.slice(2)
+		: slashedPath;
+
 	return normalizeRootedPath(
-		`${slashedBase.endsWith('/') ? slashedBase : `${slashedBase}/`}${slashedPath}`,
+		`${slashedBase.endsWith('/') ? slashedBase : `${slashedBase}/`}${relativePath}`,
 	);
 };
